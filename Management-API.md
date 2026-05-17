@@ -238,4 +238,52 @@ The API is designed to be compatible with panel architectures like **3x-ui** and
 
 ---
 
-[← Configuration](Configuration) | [Protocol Design →](Protocol-Design)
+## Subscription API
+
+### Get Client Configuration
+
+```
+GET /api/subscribe/{access_key}
+```
+
+Returns a ready-to-use client configuration for the given access key. **No Bearer token required** -- the access key itself authenticates the request.
+
+**Default response** (`Accept: application/json`):
+```json
+{
+  "ok": true,
+  "data": {
+    "mode": "client",
+    "server": "example.com:50000",
+    "access_key": "c8a6fde902b4e23910cde882b7cf1612",
+    "socks5_bind": "127.0.0.1:1088",
+    "tun": {"enable": false, "dns": "1.1.1.1"},
+    "turn": {"enabled": false},
+    "mux": {"enabled": false, "sessions": 1},
+    "debug": false
+  }
+}
+```
+
+**Share link response** (`Accept: text/plain`):
+```
+ostp://c8a6fde902b4e23910cde882b7cf1612@example.com:50000
+```
+
+### Examples
+
+```bash
+# Get client config JSON
+curl -s http://127.0.0.1:9090/api/subscribe/c8a6fde902b4e23910cde882b7cf1612 | jq
+
+# Get share link
+curl -s -H "Accept: text/plain" \
+  http://127.0.0.1:9090/api/subscribe/c8a6fde902b4e23910cde882b7cf1612
+
+# Use with sub-store / NekoBox
+# Set subscription URL to: http://your-server:9090/api/subscribe/{key}
+```
+
+---
+
+[<- Configuration](Configuration) | [Protocol Design ->](Protocol-Design)
