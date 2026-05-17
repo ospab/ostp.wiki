@@ -1,5 +1,7 @@
 # Share Links
 
+[Russian / Русский](Share-Links_ru)
+
 ## Format
 
 ```
@@ -10,10 +12,10 @@ ostp://ACCESS_KEY@HOST:PORT#LABEL
 
 | Component | Required | Description |
 |---|---|---|
-| `ACCESS_KEY` | ✅ | URL-encoded access key |
-| `HOST` | ✅ | Server hostname or IP |
-| `PORT` | ✅ | Server port |
-| `LABEL` | ❌ | URL-encoded server label |
+| `ACCESS_KEY` | Yes | URL-encoded access key |
+| `HOST` | Yes | Server hostname or IP |
+| `PORT` | Yes | Server port |
+| `LABEL` | No | URL-encoded server label |
 
 ### Examples
 

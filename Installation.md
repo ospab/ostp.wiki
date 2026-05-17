@@ -1,115 +1,61 @@
 # Installation
 
-## Server
+![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
 
-### Quick Install (Linux)
+[Russian / Русский](Installation_ru)
 
+OSTP (Ospab Stealth Transport Protocol) is deployed using automated setup scripts. Manual setup remains an option.
+
+---
+
+## Automated Script Installation
+
+### Linux (Server / Client CLI)
+
+Downloads the architecture-specific binary to `/opt/ostp`, configures it interactively, and registers a systemd service.
+
+Run as root:
 ```bash
-# Download latest release
-curl -Lo ostp.tar.gz https://github.com/ospab/ostp/releases/latest/download/ostp-linux-amd64.tar.gz
-tar xzf ostp.tar.gz
-chmod +x ostp
+bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.sh)
 ```
 
-### Configuration
-
-Create `config.json` in the same directory:
-
-```json
-{
-  "mode": "server",
-  "listen": "0.0.0.0:50000",
-  "access_keys": ["your-secret-key-here"],
-  "log_level": "info"
-}
-```
-
-### Run
-
+Management commands:
 ```bash
-./ostp
+sudo systemctl enable --now ostp  # Start service and enable on boot
+sudo systemctl restart ostp       # Restart service
+sudo systemctl status ostp        # View running logs
 ```
 
-### Systemd Service
+### Windows (Client CLI)
 
-```bash
-sudo tee /etc/systemd/system/ostp.service << 'EOF'
-[Unit]
-Description=OSTP Server
-After=network.target
+PowerShell script that installs to `C:\opt\ostp`, configures client settings interactively, and registers the installation folder in your system PATH.
 
-[Service]
-Type=simple
-WorkingDirectory=/opt/ostp
-ExecStart=/opt/ostp/ostp
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-sudo systemctl enable --now ostp
+Run PowerShell as Administrator:
+```powershell
+irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | iex
 ```
 
-## Client
+---
 
-### Windows (GUI)
+## GUI Client Installation
 
-1. Download `ostp-windows-gui-x64.zip` from [Releases](https://github.com/ospab/ostp/releases)
-2. Extract all files to a folder
-3. Run `ostp-gui.exe` **as Administrator** (required for TUN mode)
-4. Enter server address and access key in Settings
-5. Press the power button to connect
+### Windows
 
-### Windows (CLI)
+1. Download the `ostp-windows-gui-{arch}.zip` archive from [GitHub Releases](https://github.com/ospab/ostp/releases).
+2. Extract all contents to a folder.
+3. Run `ostp-gui.exe` **as Administrator** to allow virtual TUN interface creation.
+4. Input server coordinates and access key on the Settings tab, then click the connection button.
 
-1. Download `ostp-windows-amd64.zip` from Releases
-2. Create `config.json`:
+---
 
-```json
-{
-  "mode": "client",
-  "server": "your-server:50000",
-  "access_key": "your-secret-key"
-}
-```
+## Manual Installation (CLI Binary Only)
 
-3. Run: `ostp.exe`
-
-### Linux (CLI)
-
-```bash
-# Download and configure
-curl -Lo ostp.tar.gz https://github.com/ospab/ostp/releases/latest/download/ostp-linux-amd64.tar.gz
-tar xzf ostp.tar.gz
-chmod +x ostp
-
-# Create client config
-cat > config.json << 'EOF'
-{
-  "mode": "client",
-  "server": "your-server:50000",
-  "access_key": "your-secret-key"
-}
-EOF
-
-./ostp
-```
-
-### macOS
-
-```bash
-curl -Lo ostp.tar.gz https://github.com/ospab/ostp/releases/latest/download/ostp-darwin-arm64.tar.gz
-tar xzf ostp.tar.gz
-chmod +x ostp
-# Same config.json as Linux
-./ostp
-```
-
-### Android
-
-Use the OSTP JNI library with your Android VPN application. See [Building from Source](Building-from-Source) for JNI compilation.
+1. Obtain the pre-built CLI binary from [GitHub Releases](https://github.com/ospab/ostp/releases).
+2. Create `config.json` next to the binary (see [Configuration](Configuration) for details).
+3. Start the execution directly:
+   - Linux / macOS: `./ostp --config config.json`
+   - Windows: `ostp.exe --config config.json`
 
 ---
 

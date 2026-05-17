@@ -1,5 +1,7 @@
 # Building from Source
 
+[Russian / Русский](Building-from-Source_ru)
+
 ## Prerequisites
 
 - [Rust](https://rustup.rs/) (stable toolchain)

@@ -1,5 +1,11 @@
 # Protocol Design
 
+![Crypto](https://img.shields.io/badge/Crypto-Noise__NNpsk0-blueviolet?style=flat-square)
+![Transport](https://img.shields.io/badge/Transport-UDP-informational?style=flat-square)
+![DPI](https://img.shields.io/badge/DPI-Resistant-brightgreen?style=flat-square)
+
+[Russian / Русский](Protocol-Design_ru)
+
 ## Overview
 
 OSTP (Obfuscated Secure Transport Protocol) is a UDP-based encrypted tunnel designed for maximum resistance to Deep Packet Inspection (DPI) and Traffic Shaping (TSPU) systems.

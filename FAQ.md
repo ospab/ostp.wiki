@@ -1,5 +1,7 @@
 # FAQ
 
+[Russian / Русский](FAQ_ru)
+
 ## General
 
 ### What is the difference between OSTP and other proxy protocols?

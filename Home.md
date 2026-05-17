@@ -1,6 +1,13 @@
-# OSTP — Obfuscated Secure Transport Protocol
+# OSTP — Ospab Stealth Transport Protocol
 
-Welcome to the OSTP Wiki.
+![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
+![License: BSL 1.1](https://img.shields.io/badge/License-BSL%201.1-orange.svg?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
+![Build](https://img.shields.io/github/actions/workflow/status/ospab/ostp/release.yml?style=flat-square&label=CI%2FCD)
+![Crypto](https://img.shields.io/badge/Crypto-Noise__NNpsk0-blueviolet?style=flat-square)
+![Transport](https://img.shields.io/badge/Transport-UDP-informational?style=flat-square)
+
+Welcome to the OSTP Wiki. | [Russian version / Русская версия](Home_ru)
 
 ## Quick Navigation
 
@@ -16,16 +23,19 @@ Welcome to the OSTP Wiki.
 
 ## What is OSTP?
 
-OSTP is a UDP-based encrypted tunneling protocol designed for maximum DPI/TSPU resistance. Every byte on the wire is cryptographically indistinguishable from random noise.
+**Ospab Stealth Transport Protocol** is a UDP-based encrypted tunneling protocol designed for maximum DPI/TSPU resistance. Every byte on the wire is cryptographically indistinguishable from random noise.
 
 ### Key Features
 
-- **Full DPI resistance** — Kerckhoffs's principle compliant, no protocol fingerprints in binary
-- **Per-session key derivation** — HKDF-SHA256 based, unique masks per packet
-- **Noise_NNpsk0 handshake** — X25519 + ChaChaPoly + BLAKE2s
-- **ARQ reliability** — Selective acknowledgments over UDP
-- **Adaptive padding** — Key-derived, per-user packet size distributions
-- **Cross-platform** — Windows, Linux, macOS, Android, FreeBSD, MIPS, RISC-V
+| Feature | Description |
+|---|---|
+| **Full Obfuscation** | Kerckhoffs's principle — security depends solely on the key |
+| **Noise_NNpsk0** | X25519 + ChaChaPoly + BLAKE2s — Forward Secrecy |
+| **Reliable UDP (ARQ)** | Selective ACK, retransmission, reorder buffer |
+| **Multiplexing** | Multiple TCP streams over a single UDP session |
+| **Cross-Platform** | Windows, Linux, macOS, Android, FreeBSD, MIPS, RISC-V |
+| **TUN Mode** | Full VPN via virtual network adapter |
+| **Seamless Roaming** | Network switch without session interruption |
 
 ### Releases
 

@@ -1,4 +1,8 @@
-# Configuration
+  # Configuration
+
+![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
+
+[Russian / Русский](Configuration_ru)
 
 ## Server Configuration
 

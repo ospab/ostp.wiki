@@ -1,5 +1,7 @@
 # GUI Client
 
+[Russian / Русский](GUI-Client_ru)
+
 ## Overview
 
 The OSTP GUI is a Windows desktop application built with Tauri v2. It provides a visual interface for connecting to OSTP servers with support for both proxy and TUN tunnel modes.
