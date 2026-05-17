@@ -4,70 +4,110 @@
 
 [Russian / Русский](Configuration_ru)
 
-OSTP (Ospab Stealth Transport Protocol) is configured via a single JSON configuration file, typically named `config.json`. The application detects its execution role (client or server) via the top-level `"mode"` key.
+OSTP is configured via a single JSON file (supports `//` comments). The `"mode"` field determines whether it runs as a server or client.
+
+```bash
+# Generate a default config with a random access key:
+./ostp --init server   # VPS
+./ostp --init client   # Local machine
+
+# Validate without running:
+./ostp --check
+```
 
 ---
 
 ## Server Configuration
 
+### Core Settings
+
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `mode` | string | required | Must be `"server"` |
-| `listen` | string | `"0.0.0.0:50000"` | Local address and UDP port to bind the server to |
-| `access_keys` | string[] | required | List of valid secure access keys. The config is monitored for live hot-reloading |
-| `turn_server` | string | `null` | Optional STUN/TURN server address to support UDP hole punching / NAT traversal |
-| `debug` | bool | `false` | Enable verbose packet-level diagnostic logs |
-| `log_level` | string | `"info"` | Logging level: `debug`, `info`, `warn`, `error` |
-| `outbound` | object | `null` | Forwarding/routing rules to redirect server traffic to upstream proxies |
+| `listen` | string \| string[] | `"0.0.0.0:50000"` | UDP bind address(es). Supports single string or array for multi-listener |
+| `access_keys` | string[] | required | Valid access keys. Hot-reloaded every 5 seconds |
+| `turn_server` | string | `null` | STUN/TURN server for NAT traversal |
+| `debug` | bool | `false` | Verbose packet-level logging |
 
-### Outbound Routing (Server Outbound)
+### Management API
 
-By configuring the `outbound` block, the OSTP server can route all or specific parts of the traffic passing through it via an upstream proxy (e.g. SOCKS5, Tor).
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `api.enabled` | bool | `false` | Enable the REST Management API |
+| `api.bind` | string | `"127.0.0.1:9090"` | API listen address |
+| `api.token` | string | `""` | Bearer token for authentication |
 
-| Field | Type | Description |
-|---|---|---|
-| `enabled` | bool | Enable/disable server-side upstream proxy routing |
-| `protocol` | string | Upstream proxy protocol (e.g., `"socks5"`) |
-| `address` | string | IP address or hostname of the upstream proxy |
-| `port` | u16 | Port of the upstream proxy |
-| `default_action` | string | Default routing action for unmatched requests: `"proxy"` (route everything through the proxy) or `"direct"` (bypass the proxy) |
-| `rules` | array | List of routing rule objects |
+See **[Management API](Management-API)** for full endpoint reference.
 
-### Outbound Rules
+### Outbound Routing
 
-Each rule object in the `rules` array contains:
+Route server traffic through an upstream proxy (SOCKS5, HTTP CONNECT).
 
 | Field | Type | Description |
 |---|---|---|
-| `domain_suffix` | string[] | Domains that trigger this rule (e.g., `[".onion"]`) |
-| `ip_cidr` | string[] | IP subnets that trigger this rule (e.g., `["10.0.0.0/8"]`) |
-| `action` | string | Override action when a match occurs: `"proxy"` or `"direct"` |
+| `outbound.enabled` | bool | Enable upstream proxy |
+| `outbound.protocol` | string | `"socks5"` or `"http"` |
+| `outbound.address` | string | Proxy address |
+| `outbound.port` | u16 | Proxy port |
+| `outbound.default_action` | string | `"proxy"` or `"direct"` |
+| `outbound.rules` | array | Routing rules (see below) |
 
-### Full Server Configuration Example
+#### Routing Rules
 
-```json
+| Field | Type | Description |
+|---|---|---|
+| `domain_suffix` | string[] | Domains matching this suffix (e.g., `[".onion"]`) |
+| `ip_cidr` | string[] | IP subnets (e.g., `["10.0.0.0/8"]`) |
+| `action` | string | `"proxy"` or `"direct"` |
+
+### Fallback Server (Anti-DPI)
+
+Proxy unrecognized TCP connections to a web server, making OSTP look like a regular website during active probing.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `fallback.enabled` | bool | `false` | Enable TCP fallback proxy |
+| `fallback.listen` | string | `"0.0.0.0:443"` | TCP listen address |
+| `fallback.target` | string | `"127.0.0.1:8080"` | Target web server (nginx, caddy) |
+
+### Full Server Example
+
+```jsonc
 {
   "mode": "server",
+  // Single address or array: ["0.0.0.0:50000", "[::]:50000"]
   "listen": "0.0.0.0:50000",
   "access_keys": [
     "c8a6fde902b4e23910cde882b7cf1612"
   ],
-  "turn_server": "stun.l.google.com:19302",
-  "log_level": "info",
-  "debug": false,
-  "outbound": {
+
+  // Management REST API
+  "api": {
     "enabled": true,
+    "bind": "127.0.0.1:9090",
+    "token": "your-secret-token"
+  },
+
+  // Upstream proxy routing
+  "outbound": {
+    "enabled": false,
     "protocol": "socks5",
     "address": "127.0.0.1",
     "port": 9050,
     "default_action": "direct",
     "rules": [
-      {
-        "domain_suffix": [".onion"],
-        "action": "proxy"
-      }
+      { "domain_suffix": [".onion"], "action": "proxy" }
     ]
-  }
+  },
+
+  // TCP fallback for anti-DPI camouflage
+  "fallback": {
+    "enabled": false,
+    "listen": "0.0.0.0:443",
+    "target": "127.0.0.1:8080"
+  },
+
+  "debug": false
 }
 ```
 
@@ -75,79 +115,93 @@ Each rule object in the `rules` array contains:
 
 ## Client Configuration
 
+### Core Settings
+
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `mode` | string | required | Must be `"client"` |
-| `server` | string | required | Address of the remote OSTP server (`host:port`) |
-| `access_key` | string | required | Access key matching one of the keys on the server |
-| `socks5_bind` | string | `"127.0.0.1:1088"` | Local HTTP/SOCKS5 inbound proxy address |
-| `debug` | bool | `false` | Enable verbose client debugging logs |
-| `tun` | object | `null` | Virtual TUN tunnel configurations |
-| `exclude` | object | `null` | Bypassing/exclusion lists for local routing |
-| `mux` | object | `null` | Session multiplexing settings |
+| `server` | string | required | Remote OSTP server (`host:port`) |
+| `access_key` | string | required | Access key matching a server key |
+| `socks5_bind` | string | `"127.0.0.1:1088"` | Local SOCKS5/HTTP proxy address |
+| `debug` | bool | `false` | Verbose client logging |
 
-### TUN Configuration
+### TUN Mode (Full-System VPN)
 
 | Field | Type | Description |
 |---|---|---|
-| `enable` | bool | Enable full-system virtual TUN mode |
-| `wintun_path` | string | Path to custom `wintun.dll` on Windows |
-| `ipv4_address` | string | IP address assigned to the virtual network adapter (e.g., `"10.1.0.2/24"`) |
-| `dns` | string | Custom DNS server for virtual adapter |
+| `tun.enable` | bool | Enable TUN virtual adapter |
+| `tun.wintun_path` | string | Path to `wintun.dll` (Windows only) |
+| `tun.ipv4_address` | string | IP for the virtual adapter (e.g., `"10.1.0.2/24"`) |
+| `tun.dns` | string | DNS server for the tunnel |
 
 ### Exclusions
 
 | Field | Type | Description |
 |---|---|---|
-| `domains` | string[] | Domain suffixes to bypass (e.g., `"google.com"`) |
-| `ips` | string[] | IP addresses or CIDR subnets to bypass (e.g., `"192.168.0.0/16"`) |
-| `processes` | string[] | OS process names to bypass in proxy mode (e.g., `"chrome.exe"`) |
+| `exclude.domains` | string[] | Domain suffixes to bypass |
+| `exclude.ips` | string[] | IP/CIDR subnets to bypass |
+| `exclude.processes` | string[] | Process names to bypass (Windows) |
 
 ### Multiplexing
 
 | Field | Type | Description |
 |---|---|---|
-| `enabled` | bool | Distribute streams across multiple parallel OSTP sessions |
-| `sessions` | int | Number of concurrent active OSTP sessions |
+| `mux.enabled` | bool | Distribute streams across multiple sessions |
+| `mux.sessions` | int | Number of parallel OSTP sessions |
+
+### TURN Relay
+
+| Field | Type | Description |
+|---|---|---|
+| `turn.enabled` | bool | Enable TURN relay |
+| `turn.server_addr` | string | TURN server address |
+| `turn.username` | string | TURN username |
+| `turn.access_key` | string | TURN password |
 
 ### Full Client Example
 
-```json
+```jsonc
 {
   "mode": "client",
   "server": "example.com:50000",
   "access_key": "c8a6fde902b4e23910cde882b7cf1612",
   "socks5_bind": "127.0.0.1:1088",
-  "debug": false,
+
   "tun": {
     "enable": true,
-    "wintun_path": "./wintun.dll",
-    "ipv4_address": "10.1.0.2/24",
     "dns": "1.1.1.1"
   },
+
   "exclude": {
-    "domains": ["bank.com", "local.network"],
-    "ips": ["192.168.0.0/16", "10.0.0.0/8"],
+    "domains": ["bank.com"],
+    "ips": ["192.168.0.0/16"],
     "processes": ["steam.exe"]
   },
+
   "mux": {
     "enabled": false,
-    "sessions": 1
-  }
+    "sessions": 2
+  },
+
+  "turn": {
+    "enabled": false,
+    "server_addr": "turn.example.com:3478",
+    "username": "user",
+    "access_key": "pass"
+  },
+
+  "debug": false
 }
 ```
 
-### TURN Relay (Optional Client-Side)
+---
 
-For clients operating behind highly restrictive firewalls blocking direct UDP:
+## Environment Variables
 
-| Field | Type | Description |
-|---|---|---|
-| `turn.enabled` | bool | Enable client-side TURN relay wrapper |
-| `turn.server_addr` | string | TURN relay server IP/Host and port |
-| `turn.username` | string | Authentication username for TURN |
-| `turn.access_key` | string | Authentication key/password for TURN |
+| Variable | Description |
+|---|---|
+| `RUST_LOG` | Logging filter (e.g., `RUST_LOG=ostp_server=debug`) |
 
 ---
 
-[← Installation](Installation) | [Protocol Design →](Protocol-Design)
+[← Installation](Installation) | [Management API →](Management-API)
