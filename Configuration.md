@@ -149,6 +149,16 @@ Proxy unrecognized TCP connections to a web server, making OSTP look like a regu
 | `mux.enabled` | bool | Distribute streams across multiple sessions |
 | `mux.sessions` | int | Number of parallel OSTP sessions |
 
+### xHTTP Stealth (UoT)
+
+Bypass DPI whitelists by wrapping UDP traffic in an obfuscated TCP/TLS stream that looks like standard HTTP/1.1 traffic to the specified SNI.
+
+| Field | Type | Description |
+|---|---|---|
+| `transport.mode` | string | `"udp"` (default) or `"uot"` (UDP-over-TCP stealth) |
+| `transport.stealth_sni` | string | Whitelisted SNI domain (e.g. `vk.com`) |
+| `transport.stealth_port` | u16 | Target port (usually `443` or `80`) |
+
 ### TURN Relay
 
 | Field | Type | Description |
@@ -181,6 +191,12 @@ Proxy unrecognized TCP connections to a web server, making OSTP look like a regu
   "mux": {
     "enabled": false,
     "sessions": 2
+  },
+
+  "transport": {
+    "mode": "uot",
+    "stealth_sni": "vk.com",
+    "stealth_port": 443
   },
 
   "turn": {
