@@ -149,24 +149,26 @@ OSTP настраивается через единый JSON-файл (подд�
 | `mux.enabled` | bool | Распределение потоков по нескольким сессиям |
 | `mux.sessions` | int | Количество параллельных OSTP-сессий |
 
-### xHTTP Стелс (UoT)
+### xHTTP Стелс (UoT) & XTLS-Reality
 
-Обход белых списков ТСПУ/DPI за счёт заворачивания UDP-трафика в обфусцированный TCP/TLS стрим, который выглядит как обычный HTTP/1.1 трафик к разрешённому SNI.
+Обход белых списков ТСПУ/DPI за счёт заворачивания UDP-трафика в обфусцированный TCP/TLS стрим, который выглядит как обычный HTTP/1.1 трафик к разрешённому SNI. Либо использование XTLS-Reality для полноценной маскировки сервера под существующий TLS-эндпоинт.
 
 | Поле | Тип | Описание |
 |---|---|---|
 | `transport.mode` | string | `"udp"` (по умолчанию) или `"uot"` (UDP-over-TCP стелс) |
-| `transport.stealth_sni` | string | Домен из белого списка (например, `vk.com`) |
+| `transport.stealth_sni` | string | Домен из белого списка (см. рекомендации ниже) |
 | `transport.stealth_port` | u16 | Целевой порт (обычно `443` или `80`) |
+| `reality.enabled` | bool | Включить XTLS-Reality |
+| `reality.pbk` | string | Публичный ключ Reality |
+| `reality.sid` | string | Short ID для Reality |
 
-### TURN-релей
-
-| Поле | Тип | Описание |
-|---|---|---|
-| `turn.enabled` | bool | Включить TURN-релей |
-| `turn.server_addr` | string | Адрес TURN-сервера |
-| `turn.username` | string | Имя пользователя TURN |
-| `turn.access_key` | string | Пароль TURN |
+#### Рекомендованные SNI для стран с активными блокировками (ТСПУ)
+Вместо заезженных доменов используйте те, блокировка которых критична для инфраструктуры или бизнеса:
+- **Гос. сектор:** `gosuslugi.ru`, `nalog.gov.ru`, `mos.ru`
+- **Банки:** `sberbank.ru`, `api.sberbank.ru`, `tinkoff.ru`
+- **Системные CDN и телеметрия:** `update.googleapis.com`, `telemetry.microsoft.com`
+- **Крупные статические CDN:** `yastatic.net`, `mc.yandex.ru`, `st.mycdn.me`, `sso.passport.yandex.ru`
+- **Порталы:** `vk.com`, `mail.ru`, `ya.ru`
 
 ### Полный пример клиента
 
@@ -195,15 +197,14 @@ OSTP настраивается через единый JSON-файл (подд�
 
   "transport": {
     "mode": "uot",
-    "stealth_sni": "vk.com",
+    "stealth_sni": "sberbank.ru",
     "stealth_port": 443
   },
 
-  "turn": {
+  "reality": {
     "enabled": false,
-    "server_addr": "turn.example.com:3478",
-    "username": "user",
-    "access_key": "pass"
+    "pbk": "",
+    "sid": ""
   },
 
   "debug": false

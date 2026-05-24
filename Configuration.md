@@ -149,24 +149,26 @@ Proxy unrecognized TCP connections to a web server, making OSTP look like a regu
 | `mux.enabled` | bool | Distribute streams across multiple sessions |
 | `mux.sessions` | int | Number of parallel OSTP sessions |
 
-### xHTTP Stealth (UoT)
+### xHTTP Stealth (UoT) & XTLS-Reality
 
-Bypass DPI whitelists by wrapping UDP traffic in an obfuscated TCP/TLS stream that looks like standard HTTP/1.1 traffic to the specified SNI.
+Bypass DPI whitelists by wrapping UDP traffic in an obfuscated TCP/TLS stream that looks like standard HTTP/1.1 traffic to the specified SNI, or use XTLS-Reality to masquerade the server as a legitimate TLS endpoint.
 
 | Field | Type | Description |
 |---|---|---|
 | `transport.mode` | string | `"udp"` (default) or `"uot"` (UDP-over-TCP stealth) |
-| `transport.stealth_sni` | string | Whitelisted SNI domain (e.g. `vk.com`) |
+| `transport.stealth_sni` | string | Whitelisted SNI domain (see recommendations below) |
 | `transport.stealth_port` | u16 | Target port (usually `443` or `80`) |
+| `reality.enabled` | bool | Enable XTLS-Reality |
+| `reality.pbk` | string | Reality public key |
+| `reality.sid` | string | Reality short ID |
 
-### TURN Relay
-
-| Field | Type | Description |
-|---|---|---|
-| `turn.enabled` | bool | Enable TURN relay |
-| `turn.server_addr` | string | TURN server address |
-| `turn.username` | string | TURN username |
-| `turn.access_key` | string | TURN password |
+#### Recommended SNIs for highly censored regions (e.g. RU/CN/IR)
+Instead of common domains, try these robust endpoints that DPI systems are hesitant to block:
+- **Government / Municipal:** `gosuslugi.ru`, `nalog.gov.ru`, `mos.ru`
+- **Banking / Finance:** `sberbank.ru`, `api.sberbank.ru`, `tinkoff.ru`
+- **System Updates / Telemetry:** `update.googleapis.com`, `telemetry.microsoft.com`
+- **Static CDNs:** `yastatic.net`, `mc.yandex.ru`, `st.mycdn.me`, `sso.passport.yandex.ru`
+- **Portals:** `vk.com`, `mail.ru`, `ya.ru`
 
 ### Full Client Example
 
@@ -195,15 +197,14 @@ Bypass DPI whitelists by wrapping UDP traffic in an obfuscated TCP/TLS stream th
 
   "transport": {
     "mode": "uot",
-    "stealth_sni": "vk.com",
+    "stealth_sni": "sberbank.ru",
     "stealth_port": 443
   },
 
-  "turn": {
+  "reality": {
     "enabled": false,
-    "server_addr": "turn.example.com:3478",
-    "username": "user",
-    "access_key": "pass"
+    "pbk": "",
+    "sid": ""
   },
 
   "debug": false
