@@ -19,6 +19,7 @@ Welcome to the **OSTP Wiki** — the official documentation for the Ospab Stealt
 |---|---|
 | [Installation](Installation) | Server & client setup — one-line install scripts |
 | [Configuration](Configuration) | Full configuration reference for server & client |
+| [DNS Tunneling](DNS-Tunneling) | Bypassing captive portals and firewalls over UDP port 53 |
 | [Management API](Management-API) | REST API for panels, dashboards, and automation |
 | [Protocol Design](Protocol-Design) | Wire format, cryptography, obfuscation, DPI resistance |
 | [Share Links](Share-Links) | `ostp://` URI format for one-click connection |
