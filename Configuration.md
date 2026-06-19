@@ -4,110 +4,125 @@
 
 [Russian / Русский](Configuration_ru)
 
-OSTP is configured via a single JSON file (supports `//` comments). The `"mode"` field determines whether it runs as a server or client.
+Starting from version 0.3.1, OSTP uses a modular configuration system based on **inbounds**, **outbounds**, and **routing rules**. This applies to both the server and the client. The configuration is written in JSON (comments with `//` are supported).
 
 ```bash
-# Generate a default config with a random access key:
-./ostp --init server   # VPS
-./ostp --init client   # Local machine
+# Generate a default configuration file
+./ostp --init server
+./ostp --init client
 
-# Validate without running:
-./ostp --check
+# Validate a configuration without running
+./ostp --check --config config.json
 ```
 
 ---
 
 ## Server Configuration
 
-### Core Settings
+The server configuration defines how it listens for incoming connections (inbounds) and where it routes traffic (outbounds).
 
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `mode` | string | required | Must be `"server"` |
-| `listen` | string \| string[] | `"0.0.0.0:50000"` | UDP bind address(es). Supports single string or array for multi-listener |
-| `access_keys` | string[] | required | Valid access keys. Hot-reloaded every 5 seconds |
-| `turn_server` | string | `null` | STUN/TURN server for NAT traversal |
-| `debug` | bool | `false` | Verbose packet-level logging |
-
-### Management API
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `api.enabled` | bool | `false` | Enable the REST Management API |
-| `api.bind` | string | `"127.0.0.1:9090"` | API listen address |
-| `api.token` | string | `""` | Bearer token for authentication |
-
-See **[Management API](Management-API)** for full endpoint reference.
-
-### Outbound Routing
-
-Route server traffic through an upstream proxy (SOCKS5, HTTP CONNECT).
+### Modular Structure
 
 | Field | Type | Description |
 |---|---|---|
-| `outbound.enabled` | bool | Enable upstream proxy |
-| `outbound.protocol` | string | `"socks5"` or `"http"` |
-| `outbound.address` | string | Proxy address |
-| `outbound.port` | u16 | Proxy port |
-| `outbound.default_action` | string | `"proxy"` or `"direct"` |
-| `outbound.rules` | array | Routing rules (see below) |
+| `inbounds` | array | List of incoming listeners (`ostp`, `api`, `dns`). |
+| `outbounds` | array | List of outgoing proxies (`socks`, `direct`, `block`). |
+| `routing` | object | Rules to map incoming traffic to outbounds based on domains or IP CIDRs. |
+| `dns` | object | Built-in DNS server for AdBlocking and DoH forwarding (optional). |
+| `debug` | bool | Enable verbose packet-level logging. |
 
-#### Routing Rules
+### Server Inbounds
 
-| Field | Type | Description |
-|---|---|---|
-| `domain_suffix` | string[] | Domains matching this suffix (e.g., `[".onion"]`) |
-| `ip_cidr` | string[] | IP subnets (e.g., `["10.0.0.0/8"]`) |
-| `action` | string | `"proxy"` or `"direct"` |
-
-### Fallback Server (Anti-DPI)
-
-Proxy unrecognized TCP connections to a web server, making OSTP look like a regular website during active probing.
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `fallback.enabled` | bool | `false` | Enable TCP fallback proxy |
-| `fallback.listen` | string | `"0.0.0.0:443"` | TCP listen address |
-| `fallback.target` | string | `"127.0.0.1:8080"` | Target web server (nginx, caddy) |
-
-### Full Server Example
+#### 1. OSTP Inbound
+The primary listener for OSTP connections.
 
 ```jsonc
 {
-  "mode": "server",
-  // Single address or array: ["0.0.0.0:50000", "[::]:50000"]
-  "listen": "0.0.0.0:50000",
-  "access_keys": [
-    "c8a6fde902b4e23910cde882b7cf1612"
-  ],
-
-  // Management REST API
-  "api": {
-    "enabled": true,
-    "bind": "127.0.0.1:9090",
-    "token": "your-secret-token"
+  "type": "ostp",
+  "tag": "ostp-in",
+  "listen": "0.0.0.0",
+  "port": 50000,
+  "access_keys": ["YOUR_SECRET_KEY"], // Array of keys
+  "transport": {
+    "mode": "udp" // Optional. Modes: "udp", "uot" (UDP over TCP), or "wss" (WebSocket)
   },
-
-  // Upstream proxy routing
-  "outbound": {
-    "enabled": false,
-    "protocol": "socks5",
-    "address": "127.0.0.1",
-    "port": 9050,
-    "default_action": "direct",
-    "rules": [
-      { "domain_suffix": [".onion"], "action": "proxy" }
-    ]
-  },
-
-  // TCP fallback for anti-DPI camouflage
   "fallback": {
     "enabled": false,
-    "listen": "0.0.0.0:443",
-    "target": "127.0.0.1:8080"
-  },
+    "target": "127.0.0.1:8080" // Forward unauthenticated TCP probes to a real web server
+  }
+}
+```
 
-  "debug": false
+#### 2. API Inbound
+REST API listener for management panels.
+
+```jsonc
+{
+  "type": "api",
+  "tag": "api-in",
+  "listen": "127.0.0.1",
+  "port": 9090,
+  "token": "your-secret-token" // Optional Bearer token
+}
+```
+
+#### 3. DNS Inbound (dnstt Tunneling)
+A native `dnstt` server implementation that listens for DNS queries and extracts encapsulated OSTP traffic.
+
+```jsonc
+{
+  "type": "dns",
+  "tag": "dns-in",
+  "listen": "0.0.0.0:53",
+  "domain": "t.yourdomain.com",
+  "pubkey": "DNSTT_PUBKEY",
+  "privkey": "DNSTT_PRIVKEY"
+}
+```
+
+### Server Outbounds
+
+Servers route traffic directly to the internet by default, but can use upstream SOCKS5 proxies.
+
+```jsonc
+"outbounds": [
+  { "type": "direct", "tag": "direct" },
+  { "type": "block", "tag": "block" },
+  {
+    "type": "socks",
+    "tag": "tor-proxy",
+    "server": "127.0.0.1",
+    "port": 9050
+  }
+]
+```
+
+### Server Routing
+
+Routes traffic based on rules. If no rule matches, it falls back to `default_outbound`.
+
+```jsonc
+"routing": {
+  "default_outbound": "direct",
+  "rules": [
+    { "domain_suffix": [".onion"], "outbound": "tor-proxy" },
+    { "ip_cidr": ["10.0.0.0/8"], "outbound": "block" }
+  ]
+}
+```
+
+### Internal DNS / AdBlock
+
+The server can run a built-in DNS server for clients, parsing AdBlock lists and resolving via DoH.
+
+```jsonc
+"dns": {
+  "enabled": true,
+  "local_port": 50053,
+  "doh_upstream": "https://cloudflare-dns.com/dns-query",
+  "adblock_urls": [
+    "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+  ]
 }
 ```
 
@@ -115,110 +130,107 @@ Proxy unrecognized TCP connections to a web server, making OSTP look like a regu
 
 ## Client Configuration
 
-### Core Settings
+The client listens locally (e.g., SOCKS5 or TUN) and sends traffic outbound to an OSTP server.
 
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `mode` | string | required | Must be `"client"` |
-| `server` | string | required | Remote OSTP server (`host:port`) |
-| `access_key` | string | required | Access key matching a server key |
-| `socks5_bind` | string | `"127.0.0.1:1088"` | Local SOCKS5/HTTP proxy address |
-| `debug` | bool | `false` | Verbose client logging |
-
-### TUN Mode (Full-System VPN)
+### Modular Structure
 
 | Field | Type | Description |
 |---|---|---|
-| `tun.enable` | bool | Enable TUN virtual adapter |
-| `tun.wintun_path` | string | Path to `wintun.dll` (Windows only) |
-| `tun.ipv4_address` | string | IP for the virtual adapter (e.g., `"10.1.0.2/24"`) |
-| `tun.dns` | string | DNS server for the tunnel |
+| `version` | string | Configuration version (e.g., `"0.3.1"`). |
+| `inbounds` | array | Local listeners (`local_proxy`, `tun`). |
+| `outbounds` | array | Outgoing connections (`ostp`, `direct`, `selector`, `urltest`). |
+| `routing` | object | Rules to map local traffic to outbounds. |
+| `log.level` | string | `"info"`, `"debug"`, or `"warn"`. |
 
-### Exclusions
+### Client Inbounds
 
-| Field | Type | Description |
-|---|---|---|
-| `exclude.domains` | string[] | Domain suffixes to bypass |
-| `exclude.ips` | string[] | IP/CIDR subnets to bypass |
-| `exclude.processes` | string[] | Process names to bypass (Windows) |
-
-### Multiplexing
-
-| Field | Type | Description |
-|---|---|---|
-| `mux.enabled` | bool | Distribute streams across multiple sessions |
-| `mux.sessions` | int | Number of parallel OSTP sessions |
-
-### xHTTP Stealth (UoT) & XTLS-Reality
-
-Bypass DPI whitelists by wrapping UDP traffic in an obfuscated TCP/TLS stream that looks like standard HTTP/1.1 traffic to the specified SNI, or use XTLS-Reality to masquerade the server as a legitimate TLS endpoint.
-
-| Field | Type | Description |
-|---|---|---|
-| `transport.mode` | string | `"udp"` (default) or `"uot"` (UDP-over-TCP stealth) |
-| `transport.stealth_sni` | string | Whitelisted SNI domain (see recommendations below) |
-| `transport.stealth_port` | u16 | Target port (usually `443` or `80`) |
-| `reality.enabled` | bool | Enable XTLS-Reality |
-| `reality.pbk` | string | Reality public key |
-| `reality.sid` | string | Reality short ID |
-
-#### Recommended SNIs for highly censored regions (e.g. RU/CN/IR)
-Instead of common domains, try these robust endpoints that DPI systems are hesitant to block:
-- **Government / Municipal:** `gosuslugi.ru`, `nalog.gov.ru`, `mos.ru`
-- **Banking / Finance:** `sberbank.ru`, `api.sberbank.ru`, `tinkoff.ru`
-- **System Updates / Telemetry:** `update.googleapis.com`, `telemetry.microsoft.com`
-- **Static CDNs:** `yastatic.net`, `mc.yandex.ru`, `st.mycdn.me`, `sso.passport.yandex.ru`
-- **Portals:** `vk.com`, `mail.ru`, `ya.ru`
-
-### Full Client Example
-
+#### 1. Local Proxy (SOCKS5 / HTTP)
 ```jsonc
 {
-  "mode": "client",
-  "server": "example.com:50000",
-  "access_key": "c8a6fde902b4e23910cde882b7cf1612",
-  "socks5_bind": "127.0.0.1:1088",
-
-  "tun": {
-    "enable": true,
-    "dns": "1.1.1.1"
-  },
-
-  "exclude": {
-    "domains": ["bank.com"],
-    "ips": ["192.168.0.0/16"],
-    "processes": ["steam.exe"]
-  },
-
-  "mux": {
-    "enabled": false,
-    "sessions": 2
-  },
-
-  "transport": {
-    "mode": "uot",
-    "stealth_sni": "sberbank.ru",
-    "stealth_port": 443
-  },
-
-  "reality": {
-    "enabled": false,
-    "pbk": "",
-    "sid": ""
-  },
-
-  "debug": false
+  "type": "local_proxy",
+  "tag": "socks-in",
+  "protocol": "socks", // "socks" or "http"
+  "listen": "127.0.0.1",
+  "port": 1088
 }
 ```
 
----
+#### 2. TUN Interface
+Native system-level routing. Requires elevated privileges.
+```jsonc
+{
+  "type": "tun",
+  "tag": "tun-in",
+  "auto_route": true,
+  "mtu": 1140
+}
+```
 
-## Environment Variables
+### Client Outbounds
 
-| Variable | Description |
-|---|---|
-| `RUST_LOG` | Logging filter (e.g., `RUST_LOG=ostp_server=debug`) |
+#### 1. OSTP Outbound
+Connects to an OSTP server.
 
----
+```jsonc
+{
+  "type": "ostp",
+  "tag": "proxy",
+  "server": "192.168.1.100",
+  "port": 50000,
+  "access_key": "YOUR_SECRET_KEY",
+  "transport": {
+    "type": "udp" // "udp", "uot" (UDP over TCP), or "dns"
+  },
+  "multiplex": {
+    "enabled": true,
+    "connections": 4
+  }
+}
+```
 
-[← Installation](Installation) | [Management API →](Management-API)
+**DNS Transport (`dnstt`):**
+If using DNS transport:
+```jsonc
+  "transport": {
+    "type": "dns",
+    "domain": "t.yourdomain.com",
+    "resolver": "1.1.1.1",
+    "pubkey": "DNSTT_PUBKEY"
+  }
+```
+
+#### 2. Direct / Block / Socks
+Clients can also define `direct` (bypass proxy), `block` (drop traffic), or `socks` outbounds.
+
+#### 3. Selector / URLTest
+For load balancing or manual switching between multiple `ostp` outbounds.
+```jsonc
+{
+  "type": "selector",
+  "tag": "select",
+  "outbounds": ["server1", "server2"],
+  "default": "server1"
+}
+```
+
+```jsonc
+{
+  "type": "urltest",
+  "tag": "auto-balancer",
+  "outbounds": ["server1", "server2"],
+  "url": "http://cp.cloudflare.com",
+  "interval": "5m"
+}
+```
+
+### Client Routing
+Identical to server routing.
+```jsonc
+"routing": {
+  "default_outbound": "proxy",
+  "rules": [
+    { "domain_suffix": ["google.com", "youtube.com"], "outbound": "proxy" },
+    { "ip_cidr": ["192.168.0.0/16"], "outbound": "direct" }
+  ]
+}
+```

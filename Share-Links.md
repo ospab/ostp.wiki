@@ -2,13 +2,15 @@
 
 [Russian / Русский](Share-Links_ru)
 
+OSTP supports sharing configuration profiles via standard URI links. These links can be easily imported into the CLI or GUI clients.
+
 ## Format
 
 ```
-ostp://ACCESS_KEY@HOST:PORT#LABEL
+ostp://ACCESS_KEY@HOST:PORT/?query_parameters#LABEL
 ```
 
-### Components
+### Base Components
 
 | Component | Required | Description |
 |---|---|---|
@@ -17,27 +19,42 @@ ostp://ACCESS_KEY@HOST:PORT#LABEL
 | `PORT` | Yes | Server port |
 | `LABEL` | No | URL-encoded server label |
 
-### Examples
+### Query Parameters
 
+You can customize the imported configuration using URL query parameters (`?key=value&...`).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `type` | string | `udp` | Transport mode. Values: `udp`, `uot`, `dns` |
+| `tun` | bool | `false` | Enable TUN interface routing (`true` / `false`) |
+| `domain` | string | `null` | Required if `type=dns`. The tunneling domain |
+| `pubkey` | string | `null` | Required if `type=dns`. The dnstt public key |
+
+## Examples
+
+**1. Basic UDP connection**
 ```
-ostp://my-secret-key@example.com:50000#My%20Server
-ostp://abc123@192.168.1.100:50000
-ostp://complex%2Fkey%3Dwith%20special@server.com:443#Production
+ostp://abc123456789@example.com:50000#My%20Server
 ```
 
-### Parsing Rules
+**2. UDP over TCP (UoT) with TUN enabled**
+```
+ostp://abc123456789@example.com:50000/?type=uot&tun=true#Gaming%20VPN
+```
 
-1. Scheme must be `ostp://`
-2. Access key is extracted from the `username` component of the URL
-3. Host and port from the `host` component
-4. Label (server name) from the `fragment` (`#`)
+**3. DNS Tunneling**
+```
+ostp://abc123456789@1.1.1.1:53/?type=dns&domain=t.yourdomain.com&pubkey=f1...4a#DNS%20Bypass
+```
+*(Note: For DNS, the HOST is usually a public resolver like `1.1.1.1` rather than your actual server IP).*
 
-### Client Import
+## Client Import
 
 The OSTP GUI and CLI support importing share links:
 
-- **GUI**: Paste into the import field on the Settings screen
-- **CLI**: `ostp --import "ostp://key@host:port"`
+- **GUI**: Paste into the import field on the Settings screen.
+- **CLI**: `ostp --import "ostp://key@host:port/..."`
+- **Instant Launch**: `ostp --url "ostp://key@host:port/..."` (Creates a temporary config and runs it).
 
 ---
 

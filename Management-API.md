@@ -8,28 +8,31 @@ OSTP includes a built-in REST API for remote server management. This API enables
 
 ## Enabling the API
 
-Add the `api` block to your server `config.json`:
+Add an `api` inbound to your server `config.json`'s `inbounds` array:
 
 ```jsonc
 {
   "mode": "server",
-  "listen": "0.0.0.0:50000",
-  "access_keys": ["..."],
-  "api": {
-    "enabled": true,
-    "bind": "127.0.0.1:9090",
-    "token": "your-secret-api-token"
-  }
+  "inbounds": [
+    {
+      "type": "api",
+      "tag": "api-in",
+      "listen": "127.0.0.1",
+      "port": 9090,
+      "token": "your-secret-api-token"
+    }
+  ]
 }
 ```
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Enable/disable the API server |
-| `bind` | string | `"127.0.0.1:9090"` | Address and port for the API to listen on |
-| `token` | string | `""` | Bearer token for authentication. **Required for production.** |
+| `type` | string | required | Must be `"api"` |
+| `listen` | string | required | Address for the API to listen on (e.g. `"127.0.0.1"`) |
+| `port` | u16 | required | Port for the API to listen on (e.g. `9090`) |
+| `token` | string | `null` | Bearer token for authentication. **Required for production.** |
 
-> ⚠️ **Security**: Always set a strong `token` in production. If empty, the API assumes a trusted local environment.
+> ⚠️ **Security**: Always set a strong `token` in production. If omitted, the API assumes a trusted local environment.
 
 > 💡 **Tip**: Bind to `127.0.0.1` and use a reverse proxy (nginx/caddy) with TLS for remote access.
 
