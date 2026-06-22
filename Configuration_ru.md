@@ -92,7 +92,8 @@
     "type": "socks",
     "tag": "tor-proxy",
     "server": "127.0.0.1",
-    "port": 9050
+    "port": 9050,
+    "l4_protocol": "all" // "all", "tcp" или "udp" (ограничивает проксирование по L4 протоколу)
   }
 ]
 ```

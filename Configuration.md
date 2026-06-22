@@ -92,7 +92,8 @@ Servers route traffic directly to the internet by default, but can use upstream 
     "type": "socks",
     "tag": "tor-proxy",
     "server": "127.0.0.1",
-    "port": 9050
+    "port": 9050,
+    "l4_protocol": "all" // "all", "tcp", or "udp" (restricts proxy to specific protocol)
   }
 ]
 ```
