@@ -1,7 +1,7 @@
 # OSTP — Ospab Stealth Transport Protocol
 
 ![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
-![License: BSL 1.1](https://img.shields.io/badge/License-BSL%201.1-orange.svg?style=flat-square)
+![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
 ![Build](https://img.shields.io/github/actions/workflow/status/ospab/ostp/release.yml?style=flat-square&label=CI%2FCD)
 ![Crypto](https://img.shields.io/badge/Crypto-Noise__NNpsk0-blueviolet?style=flat-square)
@@ -86,5 +86,4 @@ Download from **[GitHub Releases](https://github.com/ospab/ostp/releases)**.
 
 ## License
 
-Business Source License 1.1 — free for personal and non-commercial use.  
-Automatically converts to MIT License on May 14, 2030.
+GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](https://github.com/ospab/ostp/blob/master/LICENSE) for the full text.
