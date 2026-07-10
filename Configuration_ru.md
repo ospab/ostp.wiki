@@ -8,11 +8,11 @@
 
 ```bash
 # Генерация базового конфига
-./ostp --init server
-./ostp --init client
+./ostp init server
+./ostp init client
 
 # Проверка конфигурации на ошибки
-./ostp --check --config config.json
+./ostp check --config config.json
 ```
 
 ---

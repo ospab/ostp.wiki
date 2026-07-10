@@ -71,23 +71,21 @@ irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | ie
 ## Быстрый старт
 
 ```bash
-# Генерация конфига сервера
-./ostp --init server
+# Базовая генерация конфигов
+./ostp init server
+./ostp init client
 
-# Генерация конфига клиента
-./ostp --init client
-
-# Проверка конфига
-./ostp --check
+# Проверить синтаксис конфига
+./ostp check
 
 # Запуск
-./ostp
+./ostp run
 
 # Подключение по ссылке
-./ostp ostp://ACCESS_KEY@server.com:50000
+./ostp connect ostp://ACCESS_KEY@server.com:50000
 
-# Генерация ключей
-./ostp --generate-key -c 5
+# Сгенерировать 5 ключей доступа
+./ostp gk -n 5
 ```
 
 ---

@@ -8,11 +8,11 @@ Starting from version 0.3.1, OSTP uses a modular configuration system based on *
 
 ```bash
 # Generate a default configuration file
-./ostp --init server
-./ostp --init client
+./ostp init server
+./ostp init client
 
 # Validate a configuration without running
-./ostp --check --config config.json
+./ostp check --config config.json
 ```
 
 ---

@@ -53,8 +53,8 @@ ostp://abc123456789@1.1.1.1:53/?type=dns&domain=t.yourdomain.com&pubkey=f1...4a#
 The OSTP GUI and CLI support importing share links:
 
 - **GUI**: Paste into the import field on the Settings screen.
-- **CLI**: `ostp --import "ostp://key@host:port/..."`
-- **Instant Launch**: `ostp --url "ostp://key@host:port/..."` (Creates a temporary config and runs it).
+- **CLI**: `ostp import "ostp://key@host:port/..."`
+- **Instant Launch**: `ostp connect "ostp://key@host:port/..."` (Creates a temporary config and runs it).
 
 ---
 
