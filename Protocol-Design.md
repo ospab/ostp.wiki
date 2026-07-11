@@ -94,6 +94,24 @@ Noise_NNpsk0(psk):
 
 The PSK is derived from the access key, preventing unauthorized parties from completing the handshake.
 
+### Transport keys & forward secrecy
+
+The two directional transport keys come from Noise's `Split()` over the final
+chaining key `ck` — **not** from the handshake hash `h`. This matters:
+
+- `ck` absorbs the ephemeral `ee` Diffie-Hellman result; `h` never does (it only
+  mixes public transcript data — the ephemeral public keys and on-wire
+  ciphertexts). Keys derived from `h` would depend only on the PSK and public
+  data, so anyone with the access key could decrypt any recorded session — and
+  the ephemeral key exchange would be cryptographically pointless.
+- Deriving from `ck` binds each session to its ephemeral private keys, which are
+  discarded after the handshake, giving the session **forward secrecy**: a later
+  PSK compromise does not expose past traffic.
+
+This is a wire-breaking property gated by the internal protocol version
+(currently **5**); peers on an older version derive different keys and cannot
+interoperate — there is no plaintext version byte on the wire.
+
 ## ARQ (Automatic Repeat Request)
 
 OSTP includes a selective-acknowledgment ARQ layer over UDP:
