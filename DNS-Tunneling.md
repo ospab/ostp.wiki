@@ -1,86 +1,37 @@
-# DNS Tunneling with OSTP (Native dnstt)
+# DNS Resolver (formerly "DNS Tunneling")
 
-OSTP natively implements the `dnstt` (DNS Tunnel) protocol. This allows you to encapsulate encrypted OSTP traffic inside standard DNS queries (`TXT` and `NULL` records), which can bypass restrictive firewalls or captive portals that only allow UDP port 53.
+[Russian / Русский](DNS-Tunneling_ru)
 
-Unlike other tools, you **do not** need to install a standalone `dnstt-server` or `dnstt-client`. The OSTP server has a built-in `dnstt` listener, and the client natively encodes payloads.
+> **This page used to document a `dnstt`-based DNS-tunneling transport.** That transport (and its vendored `dnstt` implementation) was removed from the codebase — there is no `dns` transport type, no `pubkey`/`privkey`/NS-delegation setup, and no way to carry OSTP traffic inside DNS queries in current OSTP versions. If you arrived here from an old link or an `ostp://...?type=dns...` share link, that configuration will no longer work. See [Share Links](Share-Links) for the current, supported query parameters.
 
-## Prerequisites
+For networks that block or heavily throttle unrecognized UDP, use the **UoT (UDP-over-TCP)** transport instead — it carries the same fully-encrypted, unmodified OSTP datagrams over a plain TCP connection with a 2-byte length prefix, with no protocol mimicry. See [Protocol Design](Protocol-Design) and [Configuration](Configuration) (`transport.mode: "uot"`).
 
-1. A domain name (e.g., `yourdomain.com`).
-2. You need to configure **NS records** to delegate a sub-domain to your server's IP address.
+---
 
-## Step 1: DNS Setup
+## What the server's `dns` block actually does today
 
-1. Go to your domain registrar's DNS panel.
-2. Create an **A record** pointing to your server's IP address:
-   - Type: `A`
-   - Name: `tunsrv`
-   - Value: `YOUR_SERVER_IP`
-3. Create an **NS record** delegating the tunneling sub-domain to that A record:
-   - Type: `NS`
-   - Name: `t`
-   - Value: `tunsrv.yourdomain.com`
-
-This means any DNS query for `*.t.yourdomain.com` will be sent directly to your server!
-
-## Step 2: Generate Keys
-
-DNS Tunneling uses its own Ed25519 keypair to prevent abuse. You must generate a pubkey/privkey pair (using the `dnstt-server -gen-key` tool or OSTP API).
-
-## Step 3: Server Configuration
-
-Add the `dns` inbound to your server's `config.json`. The server must run with sufficient privileges to bind to port `53` (e.g., using `sudo setcap 'cap_net_bind_service=+ep' /path/to/ostp`).
+The server still has a built-in DNS component (`dns.rs`), but it solves a different problem: it is a **resolver for already-tunneled clients**, not a transport that carries OSTP traffic itself.
 
 ```jsonc
 {
   "mode": "server",
-  "inbounds": [
-    // Your normal OSTP listener
-    {
-      "type": "ostp",
-      "tag": "ostp-in",
-      "listen": "0.0.0.0",
-      "port": 50000,
-      "access_keys": ["YOUR_SECRET_KEY"]
-    },
-    // The native dnstt listener
-    {
-      "type": "dns",
-      "tag": "dns-in",
-      "listen": "0.0.0.0:53",
-      "domain": "t.yourdomain.com",
-      "pubkey": "YOUR_PUBKEY_HERE",
-      "privkey": "YOUR_PRIVKEY_HERE"
-    }
-  ],
-  "outbounds": [
-    { "type": "direct", "tag": "direct" }
-  ]
+  "dns": {
+    "enabled": true,
+    "intercept_all_port53": false,
+    "local_port": 50053,
+    "doh_upstream": "https://cloudflare-dns.com/dns-query",
+    "adblock_urls": ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"],
+    "custom_domains": { "router.lan": "192.168.1.1" }
+  }
 }
 ```
 
-## Step 4: Client Configuration
+- Listens on `local_port` (default `50053`) for plain DNS queries arriving **through the already-established tunnel** (a client points its `tun.dns` or system resolver at `<server_ip>:50053`).
+- Answers `custom_domains` overrides directly, blocks anything matching `adblock_urls` hosts lists, and forwards everything else via DNS-over-HTTPS to `doh_upstream`.
+- `intercept_all_port53: true` additionally catches and resolves *any* UDP traffic to port 53 that reaches the tunnel, even with the full resolver disabled — this exists purely to prevent DNS leaks, not to move OSTP payload.
 
-On the client, configure your `ostp` outbound to use the `dns` transport. You must specify the exact domain, a public resolver (like `1.1.1.1` or `8.8.8.8`), and the server's public key.
+This has no relationship to bypassing a firewall that blocks OSTP itself — for that, see UoT above.
 
-```jsonc
-"outbounds": [
-  {
-    "type": "ostp",
-    "tag": "proxy",
-    "server": "YOUR_SERVER_IP", // Used for logical routing
-    "port": 50000,
-    "access_key": "YOUR_SECRET_KEY",
-    "transport": {
-      "type": "dns",
-      "domain": "t.yourdomain.com",
-      "resolver": "1.1.1.1",
-      "pubkey": "YOUR_PUBKEY_HERE"
-    }
-  }
-]
-```
+---
 
-## Security Considerations
-
-Because OSTP traffic does not look like standard DNS queries (the TXT records contain high-entropy base32 noise), advanced DPI systems might flag it as an anomaly if they inspect the contents of DNS TXT records. However, for bypassing captive portals (hotel Wi-Fi, airplane Wi-Fi) or simple firewalls, it is incredibly effective.
+[← Configuration](Configuration) | [Management API →](Management-API)

@@ -58,4 +58,10 @@ If the tunnel crashes, routes may not be cleaned up. Restart the application —
 
 ---
 
+## Mobile Client (Flutter)
+
+A cross-platform mobile app (`ostp-flutter`) is also available, Android today. It embeds the same Rust client engine through `ostp-jni` (Android JNI bindings) rather than driving the CLI, so tunnel behavior matches the desktop client. See [Building from Source](Building-from-Source) for building the JNI library and app.
+
+---
+
 [← Share Links](Share-Links) | [Building from Source →](Building-from-Source)

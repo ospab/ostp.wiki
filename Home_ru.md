@@ -19,7 +19,7 @@
 |---|---|
 | [Установка](Installation_ru) | Настройка сервера и клиента — установка в одну строку |
 | [Конфигурация](Configuration_ru) | Полный справочник конфигурации сервера и клиента |
-| [DNS-туннелирование](DNS-Tunneling_ru) | Обход блокировок и captive portals через UDP порт 53 |
+| [DNS-резолвер](DNS-Tunneling_ru) | Встроенный AdBlock/DoH-резолвер для туннелированных клиентов (это не транспорт — см. [UoT](Protocol-Design_ru) для сетей, блокирующих UDP) |
 | [API управления](Management-API_ru) | REST API для панелей, дашбордов и автоматизации |
 | [Протокол](Protocol-Design_ru) | Wire format, криптография, обфускация, DPI-устойчивость |
 | [Ссылки-приглашения](Share-Links_ru) | Формат URI `ostp://` для подключения в один клик |
@@ -71,20 +71,22 @@ irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | ie
 ## Быстрый старт
 
 ```bash
-# Базовая генерация конфигов
+# Генерация конфига сервера
 ./ostp init server
+
+# Генерация конфига клиента
 ./ostp init client
 
-# Проверить синтаксис конфига
+# Проверка конфига
 ./ostp check
 
-# Запуск
-./ostp run
+# Запуск (использует config.json из текущей директории)
+./ostp
 
-# Подключение по ссылке
-./ostp connect ostp://ACCESS_KEY@server.com:50000
+# Подключение по ссылке напрямую, без файла конфига
+./ostp connect "ostp://ACCESS_KEY@server.com:50000"
 
-# Сгенерировать 5 ключей доступа
+# Генерация 5 ключей доступа
 ./ostp gk -n 5
 ```
 

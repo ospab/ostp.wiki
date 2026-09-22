@@ -57,6 +57,18 @@ header ^= mask
 
 Since the Noise ephemeral key is cryptographically random and the AEAD ciphertext is indistinguishable from random, the mask is unique per packet.
 
+## Inner Frame (Post-Decryption)
+
+The `AEAD_ciphertext` in the Data Packet layout above isn't the raw application payload — it's itself a small framed record, decrypted only after the outer envelope's mask and AEAD tag both check out:
+
+```
+[12-byte FrameHeader: version, kind, 2 random bytes, stream_id, payload_len, pad_len]
+[payload: payload_len bytes]
+[padding: pad_len random bytes]
+```
+
+`kind` is one of `Handshake`(unused on the wire), `Data`, `Close`, `KeepAlive`, `Nack`, `Ack`. A `Data` frame's payload is a tag-length-value **`RelayMessage`** — `Connect(addr)`, `Data(bytes)`, `Close`, `ConnectOk`, `Error(msg)`, `Ping`/`Pong(ts)`, `UdpAssociate`, `UdpData(addr, bytes)` — this is the layer that actually multiplexes many proxied TCP connections and UDP flows over the one encrypted session. Full field-by-field layout: [`specification.md`](https://github.com/ospab/ostp/blob/master/docs/en/specification.md).
+
 ## Key Derivation
 
 All secrets are derived from a single `access_key` using HKDF-SHA256 (RFC 5869):
@@ -114,14 +126,30 @@ interoperate — there is no plaintext version byte on the wire.
 
 ## ARQ (Automatic Repeat Request)
 
-OSTP includes a selective-acknowledgment ARQ layer over UDP:
+OSTP includes a selective-acknowledgment ARQ layer over an unreliable datagram substrate:
 
 | Parameter | Default | Description |
 |---|---|---|
-| `max_reorder` | 16384 | Maximum gap between expected and received nonce |
+| `max_reorder` | 16384 | Maximum gap between expected and received nonce before an immediate `Nack` |
 | `reorder_buf` | 8192 | Maximum buffered out-of-order frames |
-| `rto` | 100ms | Retransmission timeout |
-| `max_retries` | 8 | Maximum retransmission attempts |
+| `rto` | 100ms (adaptive) | RFC 6298 `SRTT + 4×RTTVAR`, clamped to `[50ms, 16s]`, backoff up to 64× on retransmit |
+| `max_retries` | 8 | Retries before zombie eviction (actual cutoff is `max_retries + 2` = 10 attempts) |
+| `max_sent_history` | 32768 | Cap on cached sent frames awaiting ACK |
+
+Acknowledgment is cumulative + SACK (up to 7 selective ranges plus the cumulative range, 8 total). NACKs are rate-limited to at most once per `max(10ms, RTO/2)` to trigger fast retransmit without storming under bursty loss.
+
+**Gap recovery**: a frame evicted after exhausting its retries can never be retransmitted again. If that leaves the receiver's expected-nonce cursor stalled with no forward progress for `clamp(8×RTO, 2s, 10s)`, it deliberately skips the unrecoverable nonce and delivers everything already buffered behind it — trading one lost `RelayMessage` chunk for a session that would otherwise freeze permanently.
+
+**Congestion control**: a BBR-inspired controller governs how much data may be in flight — exponential slow start from a 32-packet window (tolerant of isolated loss; only 3+ losses within 500ms count as sustained congestion), additive-increase/×0.7-multiplicative-decrease probe-bandwidth phase, and Karn's-algorithm RTT sampling (never from a retransmitted frame).
+
+## Transport Modes
+
+The masked/encrypted datagram described above is carried over one of two carrier transports, chosen independently of everything above it:
+
+- **UDP** (default) — each OSTP datagram is one UDP datagram.
+- **UoT (UDP-over-TCP)** — each OSTP datagram is carried inside a plain TCP byte stream, framed with a 2-byte big-endian length prefix. No protocol is mimicked; the TCP stream is just length-prefixed opaque blobs, for networks that block or throttle unrecognized UDP. Optionally, the first (handshake) TCP segment can be split into small delayed chunks so DPI inspecting only the first segment never sees a complete handshake — see [Configuration](Configuration) (`transport.tcp_fragmentation`).
+
+Before the handshake, on either transport, the client may also send a configurable number of random-size junk datagrams stamped with a time-rotating, key-derived marker (`JUNK_MARKER_WINDOW_SECS` = 60s) rather than a fixed constant — see [`obfuscation.md`](https://github.com/ospab/ostp/blob/master/docs/en/obfuscation.md) for the derivation.
 
 ## DPI Resistance Analysis
 

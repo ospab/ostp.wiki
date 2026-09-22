@@ -25,17 +25,17 @@ Yes. The server accepts multiple access keys in the `access_keys` array. Each ke
 ### Why does the handshake fail?
 
 1. **Wrong access key** — Keys must match exactly between client and server
-2. **UDP blocked** — Some networks block UDP entirely. Try enabling TURN relay
+2. **UDP blocked** — Some networks block UDP entirely. Switch the client's `transport.mode` to `uot` (UDP-over-TCP, see [Protocol Design](Protocol-Design))
 3. **Port blocked** — Try using port 443 or 8443
-4. **Version mismatch** — Client and server must be the same version
+4. **Version mismatch** — Client and server derive different keys on a protocol-version mismatch and simply fail to handshake (there's no plaintext version negotiation) — make sure both sides run the same OSTP version
 
 ### What ports does OSTP use?
 
-Default: UDP port 50000. This is configurable.
+Default: UDP port 50000. This is configurable, and `uot` mode lets you use a normal TCP port like 443.
 
 ### Does OSTP work over TCP?
 
-No. OSTP is UDP-only by design. For networks that block UDP, use the built-in TURN relay feature.
+Yes, via the **UoT (UDP-over-TCP)** transport mode: each OSTP datagram is carried inside a plain, length-prefixed TCP stream with no protocol mimicry. Set `"transport": {"mode": "uot"}` in `config.json` on both client and server. See [Configuration](Configuration).
 
 ## Performance
 
@@ -45,7 +45,7 @@ Approximately 50-100 bytes per packet for AEAD encryption, nonce, and session he
 
 ### How does multiplexing work?
 
-When enabled, the client creates multiple OSTP sessions to the server simultaneously. This can improve throughput on lossy networks by distributing traffic across sessions.
+Every proxied TCP connection and UDP flow already rides the same single encrypted OSTP session by default — that per-flow multiplexing is always on, not something you enable. Separately, the opt-in `mux` config block can run more than one full OSTP session to the server in parallel, spreading traffic (and loss) across multiple independent sessions to improve throughput on lossy networks. See [Protocol Design](Protocol-Design) and [Configuration](Configuration).
 
 ## Security
 
