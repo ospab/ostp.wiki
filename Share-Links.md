@@ -25,6 +25,22 @@ ostp://ACCESS_KEY@HOST:PORT/?query_parameters
 | `type` | string | `udp` | Transport mode: `udp` or `uot` (UDP-over-TCP — see [Protocol Design](Protocol-Design)). |
 | `tun` | bool | `false` | Enable TUN (full-system VPN) mode instead of the local SOCKS5/HTTP proxy. |
 | `dns` | string | `null` | DNS server the TUN adapter should use (e.g. `1.1.1.1`). Only meaningful with `tun=true`. |
+| `tls` | bool | `false` | Carry UoT inside TLS to the server's domain (implies `type=uot`). See [Domains & TLS](TLS-and-Domains). |
+| `sni` | string | host | TLS server name, when it differs from the host in the link. |
+| `insecure` | bool | `false` | Accept any server certificate. Testing only: anyone on the path could impersonate the server. |
+| `path` | string | — | Secret HTTP-upgrade path, needed when nginx/apache/caddy fronts OSTP on 443 (implies `type=uot`). |
+| `owndns` | bool | `false` | The server runs its own DNS resolver for tunneled clients. |
+| `name` | string | — | Profile name shown by the apps. |
+
+Booleans accept `1` or `true`; generators write `1` (`tun`/`owndns` keep `true`). Values are percent-encoded. Unknown parameters are ignored. Generators always write `type` first, then the others in the order above.
+
+**Reference vectors**: the CLI/server (Rust) and Android (Dart) codecs parse these and write them back byte for byte; the desktop GUI parses them too but only keeps the fields its profiles have (not `tun`/`dns`/`owndns`, which are global settings there).
+
+```
+ostp://abc123@1.2.3.4:50000?type=udp
+ostp://k1@vpn.example.com:443?type=uot&tls=1&sni=cdn.example.com&insecure=1&path=%2Fs3cr3t&tun=true&dns=1.1.1.1&owndns=true&name=My%20VPN
+ostp://k@[2001:db8::1]:50000?type=udp
+```
 
 ## Examples
 
