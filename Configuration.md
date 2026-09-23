@@ -23,6 +23,7 @@ OSTP is configured with a single flat `config.json` (comments with `//` are supp
 ```jsonc
 {
   "mode": "server",
+  "config_version": 2,
   "listen": "0.0.0.0:50000",          // or ["0.0.0.0:50000", "[::]:50000"] for multiple listeners
   "access_keys": [
     "YOUR_SECRET_KEY",                 // bare string form
@@ -78,6 +79,7 @@ OSTP is configured with a single flat `config.json` (comments with `//` are supp
 | `api` | object | Optional Management API — see [Management API](Management-API). Omit or leave `enabled: false` to disable it entirely. |
 | `fallback` | object | Optional decoy listener that pipes non-OSTP TCP probes through to a real backend so active scanning finds an ordinary website. |
 | `outbound` | object | Optional egress chaining through an upstream SOCKS5/HTTP proxy, with per-rule (`domain_suffix`/`ip_cidr`/`protocol`) routing to `proxy`, `direct`, or `block`. |
+| `domain`, `tls` | string, object | Optional domain for share links, and HTTPS on 443 with a Let's Encrypt certificate — set up with `ostp cert issue`, see [Domains & TLS](TLS-and-Domains). |
 | `dns` | object | Optional built-in DNS resolver for already-tunneled clients (AdBlock filtering + DoH forwarding + custom overrides). This is **not** a DNS-tunneling transport — see [DNS Resolver / DNS Tunneling](DNS-Tunneling) for why. |
 
 ---
@@ -87,6 +89,7 @@ OSTP is configured with a single flat `config.json` (comments with `//` are supp
 ```jsonc
 {
   "mode": "client",
+  "config_version": 2,
   "server": "YOUR_SERVER_IP:50000",
   "access_key": "YOUR_SECRET_KEY",
   "mtu": 1140,
@@ -119,7 +122,8 @@ OSTP is configured with a single flat `config.json` (comments with `//` are supp
 | `access_key` | string | Must match one of the server's `access_keys`. |
 | `socks5_bind` | string | Local inbound proxy address. Speaks both SOCKS5 and HTTP CONNECT on the same port, auto-detected from the first byte. |
 | `transport.mode` | string | `"udp"` (default) or `"uot"`. Networks that block or throttle unrecognized UDP should use `"uot"`. |
-| `transport.tcp_fragmentation` | bool | UoT only — splits the handshake TCP segment into small delayed writes. The finer-grained junk/fragmentation knobs (`junk_pc`, `junk_ps`, `frag_chunk`, `frag_sleep` — see [Protocol Design](Protocol-Design)) are currently fixed internally (2–5 junk packets of 100–1000 bytes, 2-byte chunks with 2ms delays) rather than read from `config.json` by the CLI's own client path. |
+| `transport.tcp_fragmentation` | bool | UoT only — splits the handshake TCP segment into small delayed writes. Fine-tuning: `frag_chunk` (bytes, default 2), `frag_sleep` (ms, default 2), `junk_pc` (junk packet count range, default `[2, 5]`), `junk_ps` (junk packet size range, default `[100, 1000]`, capped at 1400). |
+| `transport.tls`, `tls_sni`, `tls_insecure`, `ws_path` | bool, string, bool, string | UoT inside TLS to the server's domain; see [Domains & TLS](TLS-and-Domains). |
 | `tun.enable` | bool | Full-system VPN mode via a virtual TUN adapter instead of the local proxy. Requires elevated privileges. |
 | `exclude` | object | Direct-routing bypass: domain suffixes, CIDR ranges, and (Windows only) process names that skip the tunnel. Hot-reloadable without a reconnect. |
 | `mux` | object | Session-level multiplexing — running more than one OSTP session in parallel. Distinct from the always-on per-flow multiplexing that already lets one session carry many proxied connections; see [Protocol Design](Protocol-Design). |
@@ -128,22 +132,20 @@ OSTP is configured with a single flat `config.json` (comments with `//` are supp
 
 ## Relay Configuration (`"mode": "relay"`)
 
-A relay node authenticates clients against a target server's access-key list (synced periodically over that server's Management API) and blindly forwards their already-encrypted traffic on, without ever decrypting it — see [`server.md`](https://github.com/ospab/ostp/blob/master/docs/en/server.md) for the federation model.
+A relay node forwards clients' already-encrypted traffic to one fixed target server, byte for byte, without ever decrypting it. It holds no keys and authenticates nothing: sessions are authenticated end to end by the target server, which drops anything that fails. It bounds how many sessions it keeps and how fast new ones are admitted, so it cannot be used as a resource sink.
 
 ```jsonc
 {
   "mode": "relay",
+  "config_version": 2,
   "listen": "0.0.0.0:50000",
   "upstream_tcp": "TARGET_SERVER_IP:50000",
   "upstream_udp": "TARGET_SERVER_IP:50000",
-  "upstream_api_url": "http://TARGET_SERVER_IP:9090",
-  "upstream_api_token": "YOUR_API_TOKEN_HERE",
-  "sync_interval_secs": 30,
   "debug": false
 }
 ```
 
-`upstream_api_token` must match the target server's `api.token`. `upstream_api_url` must be reachable from the relay (an SSH tunnel works if the target's API is bound to `127.0.0.1`).
+Older relay configs may still carry `upstream_api_url`, `upstream_api_token` and `sync_interval_secs`; they are ignored, and `ostp migrate` removes them.
 
 ---
 
@@ -155,8 +157,20 @@ A relay node authenticates clients against a target server's access-key list (sy
 ./ostp check                   # Validate config without running
 ./ostp gk                      # Generate a new access key
 ./ostp links                   # Print client share links from a server config
-./ostp migrate                 # Force-migrate a config file to the current schema
+./ostp migrate --dry-run       # Show how an old config would be upgraded
+./ostp migrate                 # Upgrade it (the original is kept as config.json.bak)
+./ostp cert issue              # Domain, HTTPS and a Let's Encrypt certificate
 ```
+
+### Config schema version
+
+Configs written by ostp 0.4.6+ carry `"config_version": 2`. Older files (flat configs up to 0.4.5, and the 0.3.x modular client format) run fine but print a note at start; `ostp migrate` upgrades them step by step:
+
+- 0.3.x modular client (`inbounds`/`outbounds`/`routing`) becomes the flat format, keeping the default server and turning `direct` rules into exclusions; every dropped server or rule is listed.
+- settings of removed features are dropped with the reason (`transport.wss`, `transport.stealth_sni`, `tun.wintun_path`, `tun.ipv4_address`; the relay's old `upstream_api_*` / `sync_interval_secs`).
+- nothing is invented: sections you did not write stay absent (absent means default).
+
+It prints every added, removed and changed setting, and warns about keys the schema does not know (typos such as `tranport`, with a suggestion) without deleting them. A config from a newer ostp is refused. Running it again on a migrated config changes nothing. Comments are not kept in the rewritten file; the backup has them.
 
 See the [full CLI reference in the README](https://github.com/ospab/ostp#cli-reference) for every subcommand.
 
