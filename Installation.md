@@ -1,61 +1,73 @@
 # Installation
 
-![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
+[Русская версия](Installation_ru)
 
-[Russian / Русский](Installation_ru)
+## Linux: server or CLI client
 
-OSTP (Ospab Stealth Transport Protocol) is deployed using automated setup scripts. Manual setup remains an option.
+As root:
 
----
-
-## Automated Script Installation
-
-### Linux (Server / Client CLI)
-
-Downloads the architecture-specific binary to `/opt/ostp`, configures it interactively, and registers a systemd service.
-
-Run as root:
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.sh)
 ```
 
-Management commands:
+The script:
+
+- downloads the binary for your architecture (x64, x86, arm64, armv7) from the latest stable release to `/opt/ostp/ostp` and links it as
+  `/usr/local/bin/ostp`;
+- on a first install, starts the setup wizard (`ostp setup`), which writes `/etc/ostp/config.json` and can register the `ostp` systemd service;
+- on an update, keeps the config, fixes the service paths if needed and restarts the service if it was running. It does not change the config:
+  run `ostp migrate` yourself if the release notes say so.
+
+Another channel: `bash <(curl -Ls .../install.sh) -b beta` (or `-b alpha`). Later updates: `ostp update`, `ostp update -b beta`,
+`ostp update -v 0.4.6-beta.5`.
+
 ```bash
-sudo systemctl enable --now ostp  # Start service and enable on boot
-sudo systemctl restart ostp       # Restart service
-sudo systemctl status ostp        # View running logs
+systemctl status ostp        # state and last log lines
+journalctl -u ostp -f        # follow the log
+systemctl restart ostp
 ```
 
-### Windows (Client CLI)
+## Windows: CLI
 
-PowerShell script that installs to `C:\opt\ostp`, configures client settings interactively, and registers the installation folder in your system PATH.
+In PowerShell as Administrator:
 
-Run PowerShell as Administrator:
 ```powershell
 irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | iex
 ```
 
----
+It installs to `C:\opt\ostp` (or updates an existing install where it finds `ostp.exe`) and adds the folder to `PATH`. The config is
+`config.json` in the folder you run `ostp` from, or the one given with `--config`.
 
-## GUI Client Installation
+## Desktop and Android apps
 
-### Windows
+From [Releases](https://github.com/ospab/ostp/releases):
 
-1. Download the `ostp-windows-gui-{arch}.zip` archive from [GitHub Releases](https://github.com/ospab/ostp/releases).
-2. Extract all contents to a folder.
-3. Run `ostp-gui.exe` **as Administrator** to allow virtual TUN interface creation.
-4. Input server coordinates and access key on the Settings tab, then click the connection button.
+| File | What it is |
+|---|---|
+| `ostp-windows-gui-<arch>-setup.exe` | Windows installer; registers the helper that runs TUN mode, so the app itself does not need to run as Administrator |
+| `ostp-windows-gui-<arch>.zip` | Portable Windows app with the helper and `wintun.dll` |
+| `ostp-linux-gui-<arch>.tar.gz` | Linux app with the helper |
+| `ostp-macos-gui-<arch>.tar.gz` | macOS app (proxy mode only) |
+| `ostp-android-arm64-v8a.apk`, `ostp-android-armeabi-v7a.apk` | Android app for 64-bit and older 32-bit phones |
 
----
+See [Desktop & Android apps](GUI-Client).
 
-## Manual Installation (CLI Binary Only)
+## Other platforms
 
-1. Obtain the pre-built CLI binary from [GitHub Releases](https://github.com/ospab/ostp/releases).
-2. Create `config.json` next to the binary (see [Configuration](Configuration) for details).
-3. Start the execution directly:
-   - Linux / macOS: `./ostp --config config.json`
-   - Windows: `ostp.exe --config config.json`
+Prebuilt `ostp` archives: `ostp-linux-{amd64,386,arm64,armv7,mipsle,riscv64}.tar.gz`, `ostp-darwin-{amd64,arm64}.tar.gz`,
+`ostp-freebsd-amd64.tar.gz`, `ostp-windows-{amd64,386,arm64}.zip`. Unpack, then:
+
+```bash
+./ostp init server    # or client / relay: writes a commented template
+./ostp check          # validate it
+./ostp                # run
+```
+
+Pass `--config path/to/config.json` when the config is not in the default place (`/etc/ostp/config.json` on Linux and other Unix systems).
+
+## Removing
+
+`ostp uninstall` stops the service and removes the binary and the config.
 
 ---
 

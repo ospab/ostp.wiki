@@ -1,179 +1,155 @@
 # Configuration
 
-![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
+[Русская версия](Configuration_ru)
 
-[Russian / Русский](Configuration_ru)
-
-OSTP is configured with a single flat `config.json` (comments with `//` are supported). The top-level `mode` field selects which of three shapes the rest of the file is: `"server"`, `"client"`, or `"relay"`. There is no `inbounds`/`outbounds`/`routing` structure — that belongs to an older, pre-0.4 configuration format and is no longer what the binary parses.
+OSTP reads one JSON file; `//` comments are allowed. `"mode"` says which of three shapes it is: `"server"`, `"client"` or `"relay"`.
+The default path is `/etc/ostp/config.json` on Linux and `config.json` in the current folder on Windows; `--config` picks another file.
 
 ```bash
-# Generate a template configuration file
-./ostp init server
-./ostp init client
-./ostp init relay
-
-# Validate a configuration without running
-./ostp check --config config.json
+ostp init server       # write a commented template (also: client, relay)
+ostp check             # validate the file and print a summary
+ostp migrate --dry-run # show how an older file would be upgraded
 ```
+
+**You rarely need to edit the file by hand.** `ostp setup`, `ostp cert`, `ostp sub`, `ostp panel` and `ostp dns` write their sections for you,
+validate them, keep `config.json.bak` and restart the service. Absent sections and fields mean "default".
+
+Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+), `log_level` (`error`, `warn`, `info`, `debug`, `trace`).
 
 ---
 
-## Server Configuration (`"mode": "server"`)
+## Server
 
 ```jsonc
 {
   "mode": "server",
   "config_version": 2,
-  "listen": "0.0.0.0:50000",          // or ["0.0.0.0:50000", "[::]:50000"] for multiple listeners
+  "listen": ["0.0.0.0:50000", "[::]:50000"],   // one address or a list; UDP and TCP on each
   "access_keys": [
-    "YOUR_SECRET_KEY",                 // bare string form
-    { "access_key": "ANOTHER_KEY", "name": "alice", "limit_bytes": 10737418240 }
+    "0123456789abcdef0123456789abcdef",          // a bare key
+    { "access_key": "fedcba...", "name": "alice", "limit_bytes": 10737418240 }
   ],
+  "bind_ip": "203.0.113.10",                     // optional: source address for outgoing connections
   "debug": false,
 
-  "transport": { "mode": "udp", "tcp_fragmentation": false },
-
-  "api": {
-    "enabled": true,
-    "bind": "127.0.0.1:9090",
-    "token": "admin-token",            // static Bearer token
-    "webpath": "",                     // optional URL prefix, e.g. a random secret path
-    "username": "",                    // optional, enables password-login instead of/alongside the token
-    "password_hash": ""
-  },
-
-  "fallback": {
-    "enabled": false,
-    "listen": "0.0.0.0:443",
-    "target": "127.0.0.1:8080"         // where unauthenticated TCP probes get piped, e.g. a local nginx
-  },
-
-  "outbound": {
-    "enabled": false,
-    "protocol": "socks5",              // "socks5" or "http"
-    "address": "127.0.0.1",
-    "port": 9050,
-    "default_action": "direct",        // "direct", "proxy", or "block"
-    "rules": [
-      { "domain_suffix": [".onion"], "action": "proxy" },
-      { "ip_cidr": ["10.0.0.0/8"], "action": "block" }
-    ]
-  },
-
-  "dns": {
-    "enabled": true,
-    "intercept_all_port53": false,
-    "local_port": 50053,
-    "doh_upstream": "https://cloudflare-dns.com/dns-query",
-    "adblock_urls": ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"],
-    "custom_domains": { "router.lan": "192.168.1.1" }
-  }
+  "outbound": { ... },       // optional upstream proxy and routing rules
+  "api": { ... },            // web panel and REST API: use `ostp panel`
+  "fallback": { ... },       // optional decoy for non-OSTP TCP
+  "domain": "vpn.example.com",
+  "tls": { ... },            // TLS on 443 and certificates: use `ostp cert`
+  "subscription": { ... },   // subscription links: use `ostp sub`
+  "dns": { ... }             // filtering DNS for clients: use `ostp dns`
 }
 ```
 
-| Field | Type | Description |
-|---|---|---|
-| `listen` | string or array | UDP/UoT listen address(es). Bind multiple simultaneously by passing an array (e.g. dual-stack IPv4/IPv6). |
-| `access_keys` | array | Each entry is either a bare key string, or `{access_key, name?, limit_bytes?}` for a named user with an optional traffic cap. At least one is required. |
-| `transport` | object | `mode`: `"udp"` (default) or `"uot"` (UDP-over-TCP, see [Protocol Design](Protocol-Design)). `tcp_fragmentation`: split the first UoT handshake segment to break first-packet DPI inspection. |
-| `api` | object | Optional Management API — see [Management API](Management-API). Omit or leave `enabled: false` to disable it entirely. |
-| `fallback` | object | Optional decoy listener that pipes non-OSTP TCP probes through to a real backend so active scanning finds an ordinary website. |
-| `outbound` | object | Optional egress chaining through an upstream SOCKS5/HTTP proxy, with per-rule (`domain_suffix`/`ip_cidr`/`protocol`) routing to `proxy`, `direct`, or `block`. |
-| `domain`, `tls` | string, object | Optional domain for share links, and HTTPS on 443 with a Let's Encrypt certificate — set up with `ostp cert issue`, see [Domains & TLS](TLS-and-Domains). |
-| `dns` | object | Optional built-in DNS resolver for already-tunneled clients (AdBlock filtering + DoH forwarding + custom overrides). This is **not** a DNS-tunneling transport — see [DNS Resolver / DNS Tunneling](DNS-Tunneling) for why. |
+| Field | Meaning |
+|---|---|
+| `listen` | Where OSTP listens. Every address takes both UDP and TCP (UoT, and TLS/HTTP upgrade when set up). With a web server in front, add `127.0.0.1:50000` for it; the order does not matter since 0.4.6-beta.5. |
+| `access_keys` | Users. A bare string, or an object with a `name` and an optional `limit_bytes` traffic cap. `ostp gk` generates keys. |
+| `bind_ip` | The source address the server uses for traffic it sends to the internet (multi-address servers). |
+| `outbound` | See below. |
+| `api` | `enabled`, `bind` (e.g. `127.0.0.1:9090`), `webpath`, `username`, `password_hash`, `token`. See [Management API](Management-API) and `ostp panel`. |
+| `fallback` | `enabled`, `listen`, `target`: an extra TCP listener that hands anything that is not OSTP to `target` (a real website). |
+| `domain`, `tls` | The server's domain for links, and TLS on 443. See [Domains & TLS](TLS-and-Domains). |
+| `subscription` | `enabled`, `path`, `name`, `update_interval_hours`, `include`. Needs a domain with TLS. Managed with `ostp sub`. |
+| `dns` | The filtering resolver. Managed with `ostp dns`; see [Filtering DNS](DNS-Tunneling). |
+
+### Outbound: upstream proxy and rules
+
+```jsonc
+"outbound": {
+  "enabled": true,
+  "protocol": "socks5",             // "socks5" or "http"
+  "address": "127.0.0.1",
+  "port": 9050,
+  "username": "", "password": "",   // SOCKS5 only, optional
+  "default_action": "direct",       // "proxy", "direct" or "block"
+  "rules": [
+    { "domain_suffix": [".onion"], "action": "proxy" },
+    { "ip_cidr": ["10.0.0.0/8"], "action": "block" },
+    { "domain_suffix": [".example"], "action": "direct", "send_from": "203.0.113.11" }
+  ]
+}
+```
+
+Rules are checked in order; the first match decides. `send_from` sends that traffic from a specific local address. Rules can also be read
+and replaced through the API (`/router/rules`).
 
 ---
 
-## Client Configuration (`"mode": "client"`)
+## Client
 
 ```jsonc
 {
   "mode": "client",
   "config_version": 2,
-  "server": "YOUR_SERVER_IP:50000",
-  "access_key": "YOUR_SECRET_KEY",
+  "server": "vpn.example.com:443",
+  "access_key": "0123456789abcdef0123456789abcdef",
+  "socks5_bind": "127.0.0.1:1088",   // SOCKS5 and HTTP proxy on one port
   "mtu": 1140,
-  "socks5_bind": "127.0.0.1:1088",     // dual-protocol: SOCKS5 and HTTP CONNECT on the same port
   "debug": false,
 
-  "transport": { "mode": "udp", "tcp_fragmentation": false },
-
-  "tun": {
-    "enable": false,
-    "wintun_path": "./wintun.dll",     // Windows only
-    "ipv4_address": "10.1.0.2/24",
-    "dns": "1.1.1.1",
-    "kill_switch": false
+  "transport": {
+    "mode": "uot",                   // "udp" (default) or "uot"
+    "tls": true,                     // UoT inside TLS; needs a domain on the server
+    "tls_sni": "",                   // empty: the host from "server"
+    "tls_insecure": false,           // never in real use
+    "ws_path": "/secret-path"        // when nginx/Apache/Caddy fronts OSTP
   },
 
-  "exclude": {
-    "domains": ["local.lan"],
-    "ips": ["192.168.0.0/16"],
-    "processes": ["steam.exe"]         // Windows only, matched by owning process of the TCP connection
-  },
-
+  "tun": { "enable": false, "dns": "1.1.1.1", "kill_switch": false },
+  "exclude": { "domains": ["example.ru"], "ips": ["192.168.0.0/16"], "processes": ["steam.exe"] },
   "mux": { "enabled": false, "sessions": 1 }
 }
 ```
 
-| Field | Type | Description |
-|---|---|---|
-| `server` | string | Server's `host:port`. |
-| `access_key` | string | Must match one of the server's `access_keys`. |
-| `socks5_bind` | string | Local inbound proxy address. Speaks both SOCKS5 and HTTP CONNECT on the same port, auto-detected from the first byte. |
-| `transport.mode` | string | `"udp"` (default) or `"uot"`. Networks that block or throttle unrecognized UDP should use `"uot"`. |
-| `transport.tcp_fragmentation` | bool | UoT only — splits the handshake TCP segment into small delayed writes. Fine-tuning: `frag_chunk` (bytes, default 2), `frag_sleep` (ms, default 2), `junk_pc` (junk packet count range, default `[2, 5]`), `junk_ps` (junk packet size range, default `[100, 1000]`, capped at 1400). |
-| `transport.tls`, `tls_sni`, `tls_insecure`, `ws_path` | bool, string, bool, string | UoT inside TLS to the server's domain; see [Domains & TLS](TLS-and-Domains). |
-| `tun.enable` | bool | Full-system VPN mode via a virtual TUN adapter instead of the local proxy. Requires elevated privileges. |
-| `exclude` | object | Direct-routing bypass: domain suffixes, CIDR ranges, and (Windows only) process names that skip the tunnel. Hot-reloadable without a reconnect. |
-| `mux` | object | Session-level multiplexing — running more than one OSTP session in parallel. Distinct from the always-on per-flow multiplexing that already lets one session carry many proxied connections; see [Protocol Design](Protocol-Design). |
+| Field | Meaning |
+|---|---|
+| `server` | `host:port`. With TLS, the host should be the domain: it is used for SNI and the `Host` header. |
+| `access_key` | One of the server's keys. |
+| `socks5_bind` | Local proxy address; SOCKS5 and HTTP CONNECT are told apart by the first byte. On Windows the system proxy points here in proxy mode. |
+| `mtu` | Upper bound for an OSTP packet including padding, default 1140. Lower it if large packets get lost on your network. |
+| `transport.mode` | `udp` or `uot`. Use `uot` where unknown UDP is blocked or throttled. |
+| `transport.tls`, `tls_sni`, `tls_insecure`, `ws_path` | The TLS transport, see [Domains & TLS](TLS-and-Domains). |
+| `transport.tcp_fragmentation`, `frag_chunk`, `frag_sleep` | UoT without TLS: split the head of the first frame into `frag_chunk`-byte writes `frag_sleep` ms apart (defaults 2 and 2). |
+| `transport.junk_pc`, `junk_ps` | UoT without TLS: number and size ranges of junk frames sent before the handshake (defaults `[2, 5]` and `[100, 1000]`). |
+| `transport.ttl_desync`, `ttl_desync_ttl`, `ttl_desync_count`, `ttl_desync_auto` | UDP: decoy packets with a low TTL before the handshake, which die before the server but can confuse filtering on the way. Off by default. |
+| `tun.enable` | Full-system VPN through a TUN adapter instead of the proxy. Needs administrator/root rights (the desktop apps use a helper). |
+| `tun.dns`, `tun.kill_switch` | DNS for the TUN adapter; kill switch blocks traffic outside the tunnel while it is down. |
+| `exclude` | Traffic that skips the tunnel: domain suffixes, IP ranges, and on Windows process names. Changes apply without reconnecting. |
+| `mux` | Run several OSTP sessions in parallel. Not needed for many connections (one session already carries all of them); it only spreads load and loss. |
+
+Templates from `ostp init client` still contain `tun.wintun_path` and `tun.ipv4_address`; both are ignored, and `ostp migrate` removes them.
 
 ---
 
-## Relay Configuration (`"mode": "relay"`)
+## Relay
 
-A relay node forwards clients' already-encrypted traffic to one fixed target server, byte for byte, without ever decrypting it. It holds no keys and authenticates nothing: sessions are authenticated end to end by the target server, which drops anything that fails. It bounds how many sessions it keeps and how fast new ones are admitted, so it cannot be used as a resource sink.
+A relay forwards clients' encrypted traffic to one target server without decrypting it. It holds no keys; the target server authenticates
+the sessions. Useful when the target is not reachable directly.
 
 ```jsonc
 {
   "mode": "relay",
   "config_version": 2,
   "listen": "0.0.0.0:50000",
-  "upstream_tcp": "TARGET_SERVER_IP:50000",
-  "upstream_udp": "TARGET_SERVER_IP:50000",
-  "debug": false
+  "upstream_tcp": "TARGET_SERVER:50000",
+  "upstream_udp": "TARGET_SERVER:50000"
 }
 ```
 
-Older relay configs may still carry `upstream_api_url`, `upstream_api_token` and `sync_interval_secs`; they are ignored, and `ostp migrate` removes them.
+Clients use the relay's address and the target server's key. `upstream_api_url`, `upstream_api_token` and `sync_interval_secs` from old relay
+configs are ignored; `ostp migrate` removes them.
 
 ---
 
-## CLI Helpers
+## Config versions and `ostp migrate`
 
-```bash
-./ostp                         # Uses config.json in the current directory
-./ostp --config /path/to.json  # Custom config path
-./ostp check                   # Validate config without running
-./ostp gk                      # Generate a new access key
-./ostp links                   # Print client share links from a server config
-./ostp migrate --dry-run       # Show how an old config would be upgraded
-./ostp migrate                 # Upgrade it (the original is kept as config.json.bak)
-./ostp cert issue              # Domain, HTTPS and a Let's Encrypt certificate
-```
-
-### Config schema version
-
-Configs written by ostp 0.4.6+ carry `"config_version": 2`. Older files (flat configs up to 0.4.5, and the 0.3.x modular client format) run fine but print a note at start; `ostp migrate` upgrades them step by step:
-
-- 0.3.x modular client (`inbounds`/`outbounds`/`routing`) becomes the flat format, keeping the default server and turning `direct` rules into exclusions; every dropped server or rule is listed.
-- settings of removed features are dropped with the reason (`transport.wss`, `transport.stealth_sni`, `tun.wintun_path`, `tun.ipv4_address`; the relay's old `upstream_api_*` / `sync_interval_secs`).
-- nothing is invented: sections you did not write stay absent (absent means default).
-
-It prints every added, removed and changed setting, and warns about keys the schema does not know (typos such as `tranport`, with a suggestion) without deleting them. A config from a newer ostp is refused. Running it again on a migrated config changes nothing. Comments are not kept in the rewritten file; the backup has them.
-
-See the [full CLI reference in the README](https://github.com/ospab/ostp#cli-reference) for every subcommand.
+Files written by 0.4.6+ carry `"config_version": 2`. Older ones (flat configs up to 0.4.5, and the 0.3.x modular client format with
+`inbounds`/`outbounds`/`routing`) still run and print a note at start. `ostp migrate` upgrades them: it lists every added, removed and changed
+setting, warns about unknown keys (typos, with a suggestion) without deleting them, and refuses files from a newer ostp. Migration never
+happens on its own. The rewritten file loses comments; the backup keeps them.
 
 ---
 
-[← Installation](Installation) | [Management API →](Management-API)
+[← Installation](Installation) | [Domains & TLS →](TLS-and-Domains)

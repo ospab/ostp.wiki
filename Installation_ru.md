@@ -1,61 +1,74 @@
 # Установка
 
-![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
+[English version](Installation)
 
-[English / Английский](Installation) | [← Главная](Home_ru)
+## Linux: сервер или клиент командной строки
 
-OSTP (Ospab Stealth Transport Protocol) разворачивается с помощью автоматических сценариев установки.
+От root:
 
----
-
-## Автоматическая установка скриптом
-
-### Linux (Сервер / Клиент CLI)
-
-Сценарий автоматически определяет архитектуру, скачивает актуальный бинарный файл в `/opt/ostp`, запускает интерактивную конфигурацию и регистрирует службу systemd.
-
-Запустите от имени root:
 ```bash
 bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.sh)
 ```
 
-Управление системной службой:
+Скрипт:
+
+- скачивает бинарник под вашу архитектуру (x64, x86, arm64, armv7) из последнего стабильного выпуска в `/opt/ostp/ostp` и делает ссылку
+  `/usr/local/bin/ostp`;
+- при первой установке запускает мастер настройки (`ostp setup`): он пишет `/etc/ostp/config.json` и может зарегистрировать службу `ostp`
+  в systemd;
+- при обновлении оставляет конфиг, при необходимости поправляет пути службы и перезапускает её, если она работала. Конфиг он не меняет:
+  если в заметках к выпуску сказано, запустите `ostp migrate` сами.
+
+Другой канал: `bash <(curl -Ls .../install.sh) -b beta` (или `-b alpha`). Дальнейшие обновления: `ostp update`, `ostp update -b beta`,
+`ostp update -v 0.4.6-beta.5`.
+
 ```bash
-sudo systemctl enable --now ostp  # Запустить службу и включить автозапуск
-sudo systemctl restart ostp       # Перезапустить службу
-sudo systemctl status ostp        # Проверить статус службы и логи
+systemctl status ostp        # состояние и последние строки лога
+journalctl -u ostp -f        # следить за логом
+systemctl restart ostp
 ```
 
-### Windows (Клиент CLI)
+## Windows: CLI
 
-PowerShell-скрипт устанавливает клиент в каталог `C:\opt\ostp`, проводит интерактивную настройку и регистрирует исполняемый файл в системном PATH.
+В PowerShell от имени администратора:
 
-Запустите PowerShell от имени Администратора:
 ```powershell
 irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | iex
 ```
 
----
+Ставится в `C:\opt\ostp` (или обновляет существующую установку там, где найдёт `ostp.exe`) и добавляет папку в `PATH`. Конфиг —
+`config.json` в папке, из которой вы запускаете `ostp`, или тот, что указан через `--config`.
 
-## Установка GUI-клиента
+## Десктопное и Android-приложения
 
-### Windows
+Со страницы [Releases](https://github.com/ospab/ostp/releases):
 
-1. Скачайте архив `ostp-windows-gui-{arch}.zip` со страницы [GitHub Releases](https://github.com/ospab/ostp/releases).
-2. Распакуйте содержимое архива в любую папку.
-3. Запустите `ostp-gui.exe` **от имени Администратора** (необходимо для автоматического создания виртуального TUN-адаптера).
-4. Заполните адрес сервера и ключ доступа в Настройках, затем нажмите кнопку подключения на главном экране.
+| Файл | Что это |
+|---|---|
+| `ostp-windows-gui-<arch>-setup.exe` | Установщик для Windows; регистрирует помощник для режима TUN, так что само приложение не нужно запускать от администратора |
+| `ostp-windows-gui-<arch>.zip` | Переносная версия для Windows с помощником и `wintun.dll` |
+| `ostp-linux-gui-<arch>.tar.gz` | Приложение для Linux с помощником |
+| `ostp-macos-gui-<arch>.tar.gz` | Приложение для macOS (только режим прокси) |
+| `ostp-android-arm64-v8a.apk`, `ostp-android-armeabi-v7a.apk` | Android-приложение для 64-битных и старых 32-битных телефонов |
 
----
+См. [Приложения для ПК и Android](GUI-Client_ru).
 
-## Ручная установка (только CLI-бинарник)
+## Другие платформы
 
-1. Скачайте исполняемый файл для вашей платформы из [GitHub Releases](https://github.com/ospab/ostp/releases).
-2. Разместите файл `config.json` рядом с бинарником (см. [Конфигурация](Configuration_ru)).
-3. Запустите исполнение:
-   - Linux / macOS: `./ostp --config config.json`
-   - Windows: `ostp.exe --config config.json`
+Готовые архивы `ostp`: `ostp-linux-{amd64,386,arm64,armv7,mipsle,riscv64}.tar.gz`, `ostp-darwin-{amd64,arm64}.tar.gz`,
+`ostp-freebsd-amd64.tar.gz`, `ostp-windows-{amd64,386,arm64}.zip`. Распакуйте, затем:
+
+```bash
+./ostp init server    # или client / relay: шаблон с комментариями
+./ostp check          # проверить
+./ostp                # запустить
+```
+
+Если конфиг лежит не на своём месте (`/etc/ostp/config.json` на Linux и других Unix), укажите `--config путь/к/config.json`.
+
+## Удаление
+
+`ostp uninstall` останавливает службу и удаляет бинарник и конфиг.
 
 ---
 

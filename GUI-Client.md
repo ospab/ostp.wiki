@@ -1,67 +1,47 @@
-# GUI Client
+# Desktop & Android apps
 
-[Russian / Русский](GUI-Client_ru)
+[Русская версия](GUI-Client_ru)
 
-## Overview
+Both apps use the same Rust client as the `ostp` command, so connections behave the same everywhere. Downloads: [Installation](Installation#desktop-and-android-apps).
 
-The OSTP GUI is a Windows desktop application built with Tauri v2. It provides a visual interface for connecting to OSTP servers with support for both proxy and TUN tunnel modes.
+## Desktop (Windows, Linux, macOS)
 
-## Requirements
+Built with Tauri, interface in English and Russian.
 
-- Windows 10/11 (x64 or ARM64)
-- Administrator privileges (required for TUN mode)
-- `wintun.dll` and `tun2socks.exe` in the same directory (included in release archive)
+- **Profiles** from `ostp://` links (paste, or scan a QR code shown by the server) and from **subscriptions**, which the app refreshes and
+  groups under their subscription.
+- **Two modes.** *Proxy*: a local SOCKS5/HTTP proxy, set as the system proxy on Windows. *TUN*: every app's traffic, through a virtual
+  adapter; runs in `ostp-tun-helper`, a privileged helper process (Windows and Linux). On Windows the installer registers the helper, so the
+  app itself does not need to be started as Administrator.
+- **Exclusions**: domains, IP ranges and, on Windows, processes that bypass the tunnel.
+- **Network check**: the network prober tries every transport against your server and looks for filtering on the path.
+- **TLS profile options**, update check, kill switch, the connection log.
 
-## Features
+macOS: proxy mode only; there is no TUN helper for macOS yet.
 
-- One-click connection with power button
-- Real-time upload/download metrics
-- System proxy and TUN tunnel modes
-- Import server configuration via `ostp://` share links
-- Domain, IP/CIDR, and process exclusions
-- Bilingual interface (English / Russian)
+**The log** is `ostp.log` next to the app. It keeps the current connection and the previous one; attach it (without keys) to bug reports.
 
-## Modes
+### Common problems
 
-### Proxy Mode
-
-Creates a local HTTP/SOCKS5 proxy (default: `127.0.0.1:1088`). Applications must be configured to use this proxy.
-
-### TUN Mode
-
-Creates a virtual network interface (`ostp_tun`) that captures all system traffic. No per-application configuration needed.
-
-**TUN mode requires:**
-- Running as Administrator
-- `wintun.dll` in the application directory
-- `tun2socks.exe` in the application directory
-
-## Keyboard Shortcuts
-
-| Key | Action |
+| Symptom | Cause and fix |
 |---|---|
-| Enter (in import field) | Import share link |
+| "certificate not valid for name <IP>" or "HTTP 200 OK (not an OSTP upgrade answer)" with TLS | Before 0.4.6-beta.5 the app sent the IP instead of the domain. Update, or set the TLS server name (`tls_sni`) to your domain. |
+| Subscription refresh fails with HTTP 500 | The web server in front of OSTP ran out of connections, often because of clients before 0.4.6-beta.5 leaving TLS connections open. Restart the web server and update the clients. |
+| "Handshake attempt lost" on UDP while TCP works | UDP is blocked or throttled on this network (use UoT or TLS), or the server is older than 0.4.6-beta.5 and has `127.0.0.1` first in `listen`. |
+| No internet after the app crashed | Routes set up for the tunnel were left behind. Start the app again: it cleans them up on start. With the kill switch on, no traffic outside the tunnel while it reconnects is intended. |
+| The adapter is called "ostp_tun 1" | A leftover adapter from a crash; the app removes it on the next start. |
 
-## Troubleshooting
+## Android
 
-### "tun2socks.exe is missing"
+Flutter app; the Rust client runs inside it through JNI.
 
-Download from [tun2socks releases](https://github.com/xjasonlyu/tun2socks/releases) and place in the application directory.
+- Profiles from links, QR codes and subscriptions, and sharing a subscription as a QR code or link.
+- **App routing**: choose which apps go through the tunnel or bypass it.
+- Network prober screen, connection log, TTL-desync switch, update check on start.
+- Asks to be exempt from battery optimization, so Android's Doze does not freeze the tunnel. Allow it.
 
-### TUN interface shows as "ostp_tun 2"
-
-This happens when the previous adapter wasn't cleaned up. The application now automatically removes stale adapters on startup. If the issue persists, manually delete the adapter in Network Connections.
-
-### Internet doesn't work after disconnecting
-
-If the tunnel crashes, routes may not be cleaned up. Restart the application — it cleans up routes on startup.
-
----
-
-## Mobile Client (Flutter)
-
-A cross-platform mobile app (`ostp-flutter`) is also available, Android today. It embeds the same Rust client engine through `ostp-jni` (Android JNI bindings) rather than driving the CLI, so tunnel behavior matches the desktop client. See [Building from Source](Building-from-Source) for building the JNI library and app.
+Android 8 or newer, arm64 or armv7.
 
 ---
 
-[← Share Links](Share-Links) | [Building from Source →](Building-from-Source)
+[← Protocol Design](Protocol-Design) | [Building from Source →](Building-from-Source)

@@ -1,88 +1,68 @@
 # Сборка из исходников
 
-![Build](https://img.shields.io/github/actions/workflow/status/ospab/ostp/release.yml?style=flat-square&label=CI%2FCD)
+[English version](Building-from-Source)
 
-[English / Английский](Building-from-Source) | [← Главная](Home_ru)
+Нужны [Rust](https://rustup.rs/) (актуальный стабильный) и Git. Готовые бинарники для всех платформ ниже есть на странице
+[Releases](https://github.com/ospab/ostp/releases), так что собирать самому нужно только чтобы менять код или для необычной платформы.
 
-## Предварительные требования
-
-- [Rust](https://rustup.rs/) (stable toolchain)
-- Git
-
-### Для GUI (дополнительно)
-
-- Node.js 20+
-- Tauri CLI: `cargo install tauri-cli --version "^2"`
-
-### Для кросс-компиляции
-
-- [cross](https://github.com/cross-rs/cross): `cargo install cross`
-
-## Сборка CLI
+## Бинарник `ostp`
 
 ```bash
 git clone https://github.com/ospab/ostp.git
 cd ostp
-cargo build --release --bin ostp
+cargo build --release          # target/release/ostp (ostp.exe на Windows)
+cargo test --workspace
 ```
 
-Результат: `target/release/ostp` (или `ostp.exe` на Windows)
+В ветке `alpha` — самый новый код, в `master` — последний стабильный выпуск.
 
-## Сборка GUI
+## Другие платформы
+
+Выпуски собираются под эти цели (см. `.github/workflows/release.yml`):
+
+| ОС | Цели |
+|---|---|
+| Windows | `x86_64-pc-windows-msvc`, `i686-pc-windows-msvc`, `aarch64-pc-windows-msvc` |
+| Linux | `x86_64-unknown-linux-musl`, `i686-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `armv7-unknown-linux-musleabihf`, `mipsel-unknown-linux-musl`, `riscv64gc-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin`, `aarch64-apple-darwin` |
+| FreeBSD | `x86_64-unknown-freebsd` |
+| Android (библиотека для приложения) | `aarch64-linux-android`, `armv7-linux-androideabi` |
+
+Для Linux и FreeBSD с другой ОС проще всего [cross](https://github.com/cross-rs/cross):
+`cross build --release --target aarch64-unknown-linux-musl -p ostp`.
+
+## Приложение для ПК
+
+Нужны Node.js 18+ и [зависимости Tauri](https://tauri.app/start/prerequisites/).
 
 ```bash
 cd ostp-gui
-cargo tauri build
+npm install
+npm run dev               # отладка с горячей перезагрузкой
+npm run build             # релизные бинарники
+npm run build:installer   # установщик для Windows
 ```
 
-Результат: `ostp-gui/src-tauri/target/release/ostp-gui.exe`
+`ostp-gui/src-tauri` — отдельный Cargo-проект со своим `Cargo.lock`. См. [ostp-gui/README.md](https://github.com/ospab/ostp/blob/alpha/ostp-gui/README.md).
 
-## Сборка под конкретные платформы
+## Android-приложение
+
+Нужны Android NDK, [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) и Flutter.
 
 ```bash
-# Linux ARM64
-cargo build --release --target aarch64-unknown-linux-musl --bin ostp
-
-# Windows ARM64
-cargo build --release --target aarch64-pc-windows-msvc --bin ostp
-
-# Android (через cross)
-cross build --release --target aarch64-linux-android --bin ostp
-
-# Роутер (MIPS)
-cross build --release --target mipsel-unknown-linux-musl --bin ostp
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cd ostp-jni
+cargo ndk -t arm64-v8a -o ../ostp-flutter/android/app/src/main/jniLibs build --release
+cd ../ostp-flutter
+flutter build apk --release --target-platform android-arm64
 ```
 
-## Сборка JNI (Android)
+Релизный APK нужно подписать своим ключом. См. [ostp-flutter/README.md](https://github.com/ospab/ostp/blob/alpha/ostp-flutter/README.md).
 
-```bash
-cross build --release --target aarch64-linux-android -p ostp-jni
-```
+## Участие в разработке
 
-Результат: `target/aarch64-linux-android/release/libostp_jni.so`
-
-## Поддерживаемые платформы
-
-| Цель | Архитектура | ОС |
-|---|---|---|
-| `x86_64-pc-windows-msvc` | x64 | Windows |
-| `aarch64-pc-windows-msvc` | ARM64 | Windows |
-| `x86_64-unknown-linux-musl` | x64 | Linux |
-| `aarch64-unknown-linux-musl` | ARM64 | Linux |
-| `armv7-unknown-linux-musleabihf` | ARMv7 | Linux |
-| `x86_64-apple-darwin` | x64 | macOS |
-| `aarch64-apple-darwin` | ARM64 | macOS (M1+) |
-| `mipsel-unknown-linux-musl` | MIPS LE | Linux (Роутеры) |
-| `riscv64gc-unknown-linux-gnu` | RISC-V 64 | Linux |
-| `aarch64-linux-android` | ARM64 | Android |
-| `x86_64-unknown-freebsd` | x64 | FreeBSD |
-
-## Запуск тестов
-
-```bash
-cargo test -p ostp-core
-```
+Ветки, стиль коммитов и проверки: [CONTRIBUTING.ru.md](https://github.com/ospab/ostp/blob/alpha/CONTRIBUTING.ru.md).
 
 ---
 
-[← GUI-клиент](GUI-Client_ru) | [FAQ →](FAQ_ru)
+[← Приложения для ПК и Android](GUI-Client_ru) | [FAQ →](FAQ_ru)

@@ -1,89 +1,64 @@
 # OSTP — Ospab Stealth Transport Protocol
 
-![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
-![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
-![Build](https://img.shields.io/github/actions/workflow/status/ospab/ostp/release.yml?style=flat-square&label=CI%2FCD)
-![Crypto](https://img.shields.io/badge/Crypto-Noise__NNpsk0-blueviolet?style=flat-square)
-![Transport](https://img.shields.io/badge/Transport-UDP%20ARQ-informational?style=flat-square)
+[Русская версия](Home_ru)
 
-Welcome to the **OSTP Wiki** — the official documentation for the Ospab Stealth Transport Protocol.
+OSTP is an encrypted tunnel for networks with active traffic filtering (DPI). A client on a computer or phone sends its traffic through your own
+server. Everything is in one repository: the protocol, the server, the `ostp` command-line tool, the desktop app and the Android app.
 
-[Русская версия / Russian version](Home_ru)
+This wiki is the short, practical guide. The detailed reference lives in the repository's [`docs/`](https://github.com/ospab/ostp/tree/alpha/docs)
+and is the source of truth when the two disagree.
 
----
+## Pages
 
-## Documentation
-
-| Page | Description |
+| Page | What is in it |
 |---|---|
-| [Installation](Installation) | Server & client setup — one-line install scripts |
-| [Configuration](Configuration) | Full configuration reference for server & client |
-| [DNS Resolver](DNS-Tunneling) | Built-in AdBlock/DoH resolver for tunneled clients (not a transport — see [UoT](Protocol-Design) for UDP-blocking networks) |
-| [Management API](Management-API) | REST API for panels, dashboards, and automation |
-| [Protocol Design](Protocol-Design) | Wire format, cryptography, obfuscation, DPI resistance |
-| [Share Links](Share-Links) | `ostp://` URI format for one-click connection |
-| [GUI Client](GUI-Client) | Windows/macOS desktop application |
-| [Building from Source](Building-from-Source) | Compilation guide for 14+ targets |
-| [FAQ](FAQ) | Frequently asked questions |
+| [Installation](Installation) | Install scripts, apps, where files go |
+| [Configuration](Configuration) | Every section of the server, client and relay config |
+| [Domains & TLS](TLS-and-Domains) | TLS on 443 with a real certificate, with or without nginx/Apache/Caddy |
+| [Share Links](Share-Links) | The `ostp://` link format |
+| [Filtering DNS](DNS-Tunneling) | The server's DNS resolver for connected clients |
+| [Management API](Management-API) | The web panel's REST API, for scripts and your own tools |
+| [Protocol Design](Protocol-Design) | How the protocol works and what it does and does not hide |
+| [Desktop & Android apps](GUI-Client) | The apps, their modes and common problems |
+| [Building from Source](Building-from-Source) | Building the binary, the apps, other platforms |
+| [FAQ](FAQ) | Common questions, including honest ones |
 
----
+## Transports
 
-## What is OSTP?
+| Transport | On the wire | When to use it |
+|---|---|---|
+| **UDP** | Datagrams of random-looking bytes, OSTP's own reliability | Networks that do not touch unknown UDP; fastest |
+| **UoT** | The same packets in a plain TCP connection, length-prefixed | Networks that block or throttle unknown UDP |
+| **TLS** | UoT inside real TLS with a real certificate on your domain, port 443 | Networks with heavy filtering; looks like HTTPS to a website |
 
-**Ospab Stealth Transport Protocol** is a UDP-based encrypted tunneling protocol designed for maximum resistance to DPI, TSPU, and active probing. Every byte on the wire is cryptographically indistinguishable from random noise.
+## Status and limitations
 
-### Core Features
+Read this before relying on OSTP:
 
-| Feature | Details |
-|---|---|
-| **Full Obfuscation** | Headers, payloads, and metadata — all encrypted. Kerckhoffs's principle. |
-| **Noise NNpsk0** | X25519 + ChaChaPoly + BLAKE2s — forward secrecy, no PKI required |
-| **Reliable UDP** | Selective ACK, NACK, gap recovery, configurable reorder buffer |
-| **Congestion Control** | BBR-inspired adaptive window with bandwidth/RTT estimation |
-| **Multiplexing** | Multiple TCP streams over a single encrypted UDP session |
-| **Seamless Roaming** | WiFi to LTE without session drop — tracked by session ID, not IP |
-| **Management API** | REST API with per-user traffic stats, limits, and key management |
-| **Fallback Server** | TCP proxy to nginx/caddy — looks like a regular website to DPI |
-| **Multi-Listener** | Bind to multiple addresses/ports simultaneously |
-| **Structured Logging** | `tracing` with `RUST_LOG` filtering — debug/info/warn/error |
-| **Cross-Platform** | Windows, Linux, macOS, Android, FreeBSD, MIPS, RISC-V |
+- **It is a young project run by one person.** Releases come often; betas can break things. Pin a version with `ostp update -v X` if you
+  need stability, and read the [changelog](https://github.com/ospab/ostp/blob/alpha/CHANGELOG.md) (`ostp changelog`) before updating.
+- **"Looks like random data" is not the same as "invisible".** UDP and UoT traffic has no fixed bytes, but a filter can treat any unidentified
+  high-entropy traffic as suspicious, and traffic volume and timing still show that a tunnel is in use. Where filtering is heavy, use the TLS
+  transport. See [Protocol Design](Protocol-Design#what-it-does-not-hide).
+- **A blocked server IP stays blocked.** Filtering systems block by IP and port once they classify traffic; the fix is a new address, not a
+  setting. Keep services from your own country out of the tunnel (exclusions), so they do not see and report your server's address.
+- **Not compatible** with Xray, sing-box, WireGuard or anything else: an OSTP server serves OSTP clients only.
+- **Platform gaps:** process exclusions work on Windows only; the macOS desktop app has proxy mode only (the CLI can run TUN on macOS as root).
 
----
+## Install in one line
 
-## Quick Install
-
-### Linux
 ```bash
+# Linux, as root: server or CLI client
 bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.sh)
 ```
 
-### Windows (PowerShell, Administrator)
 ```powershell
+# Windows, PowerShell as Administrator: CLI
 irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | iex
 ```
 
-### Manual
-Download from **[GitHub Releases](https://github.com/ospab/ostp/releases)**.
-
----
-
-## Comparison
-
-| Capability | sing-box | xray-core | Hysteria2 | **OSTP** |
-|---|---|---|---|---|
-| Management API | Yes | Yes (gRPC) | Yes | Yes (REST) |
-| Per-user traffic stats | Yes | Yes | Yes | Yes |
-| Traffic limits | Yes | Yes | Yes | Yes |
-| Congestion control | BBR | N/A | Brutal/BBR | BBR-inspired |
-| Fallback web server | Yes | Yes | Yes | Yes |
-| Structured logging | Yes | Yes | Yes | Yes |
-| Config validation CLI | Yes | Yes | — | Yes |
-| Full traffic obfuscation | Partial | Partial | — | Yes |
-| Native DPI resistance | — | — | — | Yes |
-
----
+Apps and prebuilt binaries: [Releases](https://github.com/ospab/ostp/releases). Details: [Installation](Installation).
 
 ## License
 
-GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](https://github.com/ospab/ostp/blob/master/LICENSE) for the full text.
+GNU Affero General Public License v3.0 (AGPL-3.0), see [LICENSE](https://github.com/ospab/ostp/blob/master/LICENSE).

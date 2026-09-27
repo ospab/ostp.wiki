@@ -1,82 +1,55 @@
 # Share Links
 
-[Russian / Русский](Share-Links_ru)
+[Русская версия](Share-Links_ru)
 
-OSTP supports sharing a client configuration via a single `ostp://` URI. These can be imported into the CLI directly, or fetched per-user from a server's [Management API](Management-API) subscription endpoint.
-
-## Format
+An `ostp://` link carries everything a client needs to connect: the key, the server and the transport settings.
 
 ```
-ostp://ACCESS_KEY@HOST:PORT/?query_parameters
+ostp://ACCESS_KEY@HOST:PORT?type=uot&tls=1&path=%2Fsecret&name=My%20VPN
 ```
 
-### Base Components
+Where links come from: `ostp links` (and `ostp links qr`) on the server, the panel, `GET /users/{key}/share` in the
+[Management API](Management-API), and subscriptions (`ostp sub`), which hand the apps a list of such links and keep it up to date.
 
-| Component | Required | Description |
+## Parameters
+
+| Parameter | Default | Meaning |
 |---|---|---|
-| `ACCESS_KEY` | Yes | The access key, as the URL's userinfo segment. |
-| `HOST` | Yes | Server hostname or IP. |
-| `PORT` | Yes | Server port. |
+| `type` | `udp` | `udp` or `uot` (`tcp` and `http` are read as `uot`) |
+| `tls` | off | UoT inside TLS; forces `type=uot` |
+| `sni` | the host | TLS server name, when it differs from the host in the link |
+| `insecure` | off | Accept any certificate. For testing only: anyone on the path can pose as the server |
+| `path` | — | Secret HTTP-upgrade path when a web server fronts OSTP; forces `type=uot` |
+| `tun` | off | Start in TUN (full-system) mode instead of the proxy |
+| `dns` | — | DNS for the TUN adapter |
+| `owndns` | off | The server runs the filtering DNS; the apps use it |
+| `name` | — | Profile name shown in the apps |
 
-### Query Parameters
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `type` | string | `udp` | Transport mode: `udp` or `uot` (UDP-over-TCP — see [Protocol Design](Protocol-Design)). |
-| `tun` | bool | `false` | Enable TUN (full-system VPN) mode instead of the local SOCKS5/HTTP proxy. |
-| `dns` | string | `null` | DNS server the TUN adapter should use (e.g. `1.1.1.1`). Only meaningful with `tun=true`. |
-| `tls` | bool | `false` | Carry UoT inside TLS to the server's domain (implies `type=uot`). See [Domains & TLS](TLS-and-Domains). |
-| `sni` | string | host | TLS server name, when it differs from the host in the link. |
-| `insecure` | bool | `false` | Accept any server certificate. Testing only: anyone on the path could impersonate the server. |
-| `path` | string | — | Secret HTTP-upgrade path, needed when nginx/apache/caddy fronts OSTP on 443 (implies `type=uot`). |
-| `owndns` | bool | `false` | The server runs its own DNS resolver for tunneled clients. |
-| `name` | string | — | Profile name shown by the apps. |
-
-Booleans accept `1` or `true`; generators write `1` (`tun`/`owndns` keep `true`). Values are percent-encoded. Unknown parameters are ignored. Generators always write `type` first, then the others in the order above.
-
-**Reference vectors**: the CLI/server (Rust) and Android (Dart) codecs parse these and write them back byte for byte; the desktop GUI parses them too but only keeps the fields its profiles have (not `tun`/`dns`/`owndns`, which are global settings there).
+Booleans accept `1`, `true` or `yes`. Values are percent-encoded; unknown parameters are ignored. The host can be a name, an IPv4 address or an
+IPv6 address in brackets. The Rust (CLI, server) and Dart (Android) codecs read and write the same links byte for byte; the desktop app reads
+them but keeps `tun`, `dns` and `owndns` as its own global settings.
 
 ```
 ostp://abc123@1.2.3.4:50000?type=udp
-ostp://k1@vpn.example.com:443?type=uot&tls=1&sni=cdn.example.com&insecure=1&path=%2Fs3cr3t&tun=true&dns=1.1.1.1&owndns=true&name=My%20VPN
+ostp://k1@vpn.example.com:443?type=uot&tls=1&path=%2Fs3cr3t&owndns=true&name=Home
 ostp://k@[2001:db8::1]:50000?type=udp
 ```
 
-## Examples
+## Using a link
 
-**1. Basic UDP connection**
-```
-ostp://abc123456789@example.com:50000
-```
-
-**2. UDP-over-TCP with TUN mode and a custom DNS server**
-```
-ostp://abc123456789@example.com:50000/?type=uot&tun=true&dns=1.1.1.1
-```
-
-> [!WARNING]
-> Always wrap the `ostp://...` link in quotes (`"`) on the command line so your shell doesn't misinterpret `&` or `?`.
-
-## Using a Share Link
+Paste it into the desktop or Android app, or:
 
 ```bash
-# Run directly from a link, without writing a config file first:
-ostp connect "ostp://ACCESS_KEY@server.com:50000?type=uot&tun=true"
-
-# Or save it into config.json for repeated use:
-ostp import "ostp://ACCESS_KEY@server.com:50000"
+ostp connect "ostp://..."   # run with this link, without touching the config
+ostp import  "ostp://..."   # write it into the client config
+ostp import  "https://vpn.example.com/sub/<token>"   # import a subscription
 ```
 
-## Client Import
+Keep the link in quotes: the shell would otherwise cut it at `&` or `?`.
 
-The OSTP GUI and CLI support importing share links:
-
-- **GUI**: Paste into the import field on the Settings screen.
-- **CLI**: `ostp import "ostp://key@host:port/..."`
-- **Instant Launch**: `ostp connect "ostp://key@host:port/..."` (Creates a temporary config and runs it).
-
-A server operator can hand out per-user links without generating them by hand — `GET /panel/api/subscribe/{access_key}` on the [Management API](Management-API) returns one directly (`Accept: text/plain`), or a full client `config.json` body (`Accept: application/json`).
+**A link is a credential.** Anyone who has it can use your server under that key. Share it privately, and remove a user's key (panel,
+API) when they should lose access.
 
 ---
 
-[← Protocol Design](Protocol-Design) | [GUI Client →](GUI-Client)
+[← Domains & TLS](TLS-and-Domains) | [Filtering DNS →](DNS-Tunneling)

@@ -2,205 +2,89 @@
 
 [English version](Management-API)
 
-OSTP включает встроенный REST API для удалённого управления сервером. Он позволяет сторонним панелям (например, 3x-ui), Telegram-ботам и пользовательским дашбордам управлять пользователями, отслеживать трафик и контролировать сервер.
+Веб-панель сервера — одна страница, которая работает через REST API. Тот же API доступен вашим скриптам, ботам и дашбордам.
 
----
+## Как включить
 
-## Включение API
+```bash
+ostp panel enable          # спросит логин и пароль, если их нет
+ostp panel status          # адрес, путь, как открыть, настроен ли вход
+ostp panel token --new     # постоянный токен для скриптов
+ostp panel set --bind 127.0.0.1:9090
+```
 
-Добавьте блок `api` в серверный `config.json` (полную форму серверного конфига см. в [Конфигурации](Configuration_ru)):
+Это записывает раздел `api`:
 
 ```jsonc
-{
-  "mode": "server",
-  "listen": "0.0.0.0:50000",
-  "access_keys": ["ВАШ_СЕКРЕТНЫЙ_КЛЮЧ"],
-  "api": {
-    "enabled": true,
-    "bind": "127.0.0.1:9090",
-    "token": "ваш-секретный-токен",
-    "webpath": "",
-    "username": "",
-    "password_hash": ""
-  }
+"api": {
+  "enabled": true,
+  "bind": "127.0.0.1:9090",
+  "webpath": "k3v9x",          // панель на /<webpath>/, API на /<webpath>/api/; если пусто — "/panel"
+  "username": "admin",
+  "password_hash": "…",        // SHA-256 в hex, см. `ostp hash-password`
+  "token": "…"                 // необязательный постоянный токен
 }
 ```
 
-| Поле | Тип | По умолчанию | Описание |
-|---|---|---|---|
-| `enabled` | bool | `false` | Включает слушатель API. |
-| `bind` | строка | обязательное | Адрес, на котором слушает API (например `"127.0.0.1:9090"`). |
-| `token` | строка | `null` | Статический Bearer-токен. Также используется как общий секрет для федерации relay-узлов (см. [Конфигурацию](Configuration_ru)). |
-| `webpath` | строка | `""` | Опциональный префикс URL, под которым монтируются все маршруты (например, случайный секретный путь вместо `/panel` по умолчанию). |
-| `username` / `password_hash` | строка | `""` | Опциональные учётные данные для входа по сессионному токену через `POST /login`, как альтернатива статическому токену или дополнение к нему. |
+**Прочитайте, прежде чем открывать наружу:**
 
-> **Безопасность**: в production установите надёжный `token` (или логин/пароль). Если не настроено ни то, ни другое, API принимает любой запрос, достигший адреса привязки — привяжите к `127.0.0.1` и поставьте перед ним reverse-прокси с TLS для удалённого доступа.
+- **Если не заданы ни логин с паролем, ни токен, API открыт любому, кто может достучаться до `bind`.** Поэтому `ostp panel enable`
+  спрашивает учётные данные; не удаляйте их.
+- Держите `bind` на `127.0.0.1` и открывайте панель через туннель (`ostp dns rewrite add panel.ostp 10.1.0.1`, затем
+  `http://panel.ostp:<порт>/<webpath>/` с подключённого клиента), через SSH-туннель или за своим веб-сервером с TLS. Сам API говорит по
+  обычному HTTP.
+- Пароль хранится как SHA-256 без соли, поэтому используйте длинный случайный пароль.
+- Одновременно существует только один сеанс входа: новый вход завершает предыдущий. Скриптам лучше использовать постоянный токен.
 
----
+## Авторизация
 
-## Аутентификация
+Передавайте `Authorization: Bearer <токен>`, где токен — либо постоянный `api.token`, либо токен сеанса из `POST /login`
+(`{"username": "...", "password": "..."}` → `{"token": "..."}`). Без токена или с неверным — `401`.
 
-Два механизма, любой из которых удовлетворяет заголовку `Authorization: Bearer <значение>` на всех маршрутах, кроме `/subscribe/{key}`:
-
-1. **Статический токен** — задаётся в `api.token`; отправляется напрямую как значение Bearer.
-2. **Вход по логину/паролю** — `POST /login` с `{"username": "...", "password": "..."}` возвращает `{"token": "..."}` (сервер хеширует присланный пароль через SHA-256 и сравнивает с `password_hash` за постоянное время); полученный токен используется как значение Bearer в последующих запросах.
-
-```
-Authorization: Bearer ваш-секретный-токен
-```
-
-Запросы без валидного токена получают `401 Unauthorized`.
-
----
+Ответы в JSON: `{"ok": true, "data": ...}` или `{"ok": false, "error": "..."}`.
 
 ## Эндпоинты
 
-Все маршруты ниже монтируются под `/panel` по умолчанию, либо под `/{webpath}`, если он задан.
+Пути ниже — относительно `/<webpath>/api` (по умолчанию `/panel/api`).
 
-| Метод | Путь | Описание |
+| Метод | Путь | Что делает |
 |---|---|---|
-| `GET` | `/server/status` | Версия сервера, аптайм, количество пользователей. |
-| `GET` / `PUT` | `/server/config` | Чтение или обновление работающей конфигурации сервера. |
-| `GET` | `/users` | Список всех пользователей со статистикой трафика. |
-| `POST` | `/users` | Создать пользователя (опционально с выбранным ключом и/или `limit_bytes`). |
-| `POST` | `/users/bulk` | Сгенерировать до 1000 новых ключей доступа за один вызов. |
-| `GET` | `/users/{key}` | Статистика одного пользователя. |
-| `PUT` | `/users/{key}` | Обновить поля пользователя. |
-| `DELETE` | `/users/{key}` | Удалить пользователя и отозвать его ключ доступа. |
-| `PUT` | `/users/{key}/limit` | Установить (или снять, передав `null`) лимит трафика пользователя. |
-| `POST` | `/users/{key}/reset` | Обнулить `bytes_up`/`bytes_down`/`connections`. |
-| `POST` | `/login` | Обменять логин/пароль на сессионный Bearer-токен. |
-| `GET` | `/audit` | Список записей аудит-лога. |
-| `POST` | `/audit` | Добавить запись в аудит-лог. |
-| `DELETE` | `/audit` | Очистить аудит-лог. |
-| `GET` / `PUT` | `/router/rules` | Чтение или замена правил исходящей маршрутизации сервера (см. [Конфигурацию](Configuration_ru) → `outbound.rules`). |
-| `GET` | `/subscribe/{key}` | Готовая конфигурация клиента или share-ссылка для одного ключа доступа. **Без Bearer-токена** — сам ключ доступа аутентифицирует запрос. |
+| `GET` | `/server/status` | Версия, время работы, пользователи (всего, активные, в сети), соединения |
+| `GET` `PUT` | `/server/config` | Прочитать или изменить конфиг сервера |
+| `GET` `POST` | `/users` | Список пользователей с трафиком; создать (`access_key`, `name`, `limit_bytes`, всё необязательно) |
+| `POST` | `/users/bulk` | Создать до 1000 пользователей (`count`, `limit_bytes`) |
+| `GET` `PUT` `DELETE` | `/users/{key}` | Один пользователь: прочитать, изменить, удалить |
+| `PUT` | `/users/{key}/limit` | Ограничение трафика (`limit_bytes`, `null` снимает) |
+| `POST` | `/users/{key}/reset` | Сбросить счётчики пользователя |
+| `GET` | `/users/{key}/share` | Ссылки `ostp://` пользователя (UDP и, при наличии домена, TLS) |
+| `POST` | `/qr` | QR-код для текста до 2048 байт |
+| `GET` `PUT` | `/router/rules` | Правила исходящей маршрутизации |
+| `GET` `POST` `DELETE` | `/audit` | Журнал событий в памяти (очищается при перезапуске) |
+| `GET` | `/dns/stats`, `/dns/meta`, `/dns/settings` | Статистика DNS, доступные списки и сервисы, настройки |
+| `GET` `DELETE` | `/dns/log` | Журнал DNS-запросов |
+| `PUT` | `/dns/settings` | Изменить настройки DNS, применяются сразу |
+| `POST` | `/dns/update`, `/dns/test` | Скачать списки сейчас; проверить имя |
+| `POST` | `/login` | Вход по логину и паролю |
+| `GET` | `/subscribe/{key}` | Готовый конфиг клиента для одного ключа; **без токена**: авторизует сам ключ |
 
----
+`/subscribe/{key}` возвращает готовый конфиг клиента в JSON — через TLS, если у сервера есть домен (`?transport=udp` для UDP-варианта).
+С `Accept: text/plain` возвращает `{"ok": true, "data": "ostp://...", "links": {"udp": ..., "tls": ...}}`. Это не то же самое, что
+[ссылки подписки](TLS-and-Domains_ru) (`ostp sub`): их отдаёт домен со своими токенами.
 
 ## Примеры
 
-### cURL
-
 ```bash
-# Статус сервера
-curl -s -H "Authorization: Bearer mytoken" \
-  http://127.0.0.1:9090/panel/api/server/status | jq
+API=http://127.0.0.1:9090/panel/api
+T="Authorization: Bearer $TOKEN"
 
-# Список пользователей
-curl -s -H "Authorization: Bearer mytoken" \
-  http://127.0.0.1:9090/panel/api/users | jq
-
-# Создать пользователя с лимитом 10 ГБ
-curl -s -X POST \
-  -H "Authorization: Bearer mytoken" \
-  -H "Content-Type: application/json" \
-  -d '{"limit_bytes": 10737418240}' \
-  http://127.0.0.1:9090/panel/api/users | jq
-
-# Удалить пользователя
-curl -s -X DELETE \
-  -H "Authorization: Bearer mytoken" \
-  http://127.0.0.1:9090/panel/api/users/c8a6fde902b4e23910cde882b7cf1612
-
-# Установить лимит 5 ГБ
-curl -s -X PUT \
-  -H "Authorization: Bearer mytoken" \
-  -H "Content-Type: application/json" \
-  -d '{"limit_bytes": 5368709120}' \
-  http://127.0.0.1:9090/panel/api/users/c8a6fde902b4e23910cde882b7cf1612/limit
-
-# Сброс счётчиков
-curl -s -X POST \
-  -H "Authorization: Bearer mytoken" \
-  http://127.0.0.1:9090/panel/api/users/c8a6fde902b4e23910cde882b7cf1612/reset
-
-# Массовая генерация 20 новых ключей
-curl -s -X POST \
-  -H "Authorization: Bearer mytoken" \
-  -H "Content-Type: application/json" \
-  -d '{"count": 20}' \
-  http://127.0.0.1:9090/panel/api/users/bulk
-```
-
-> Замените `/panel` в URL на ваш `api.webpath`, если он задан.
-
-### Python
-
-```python
-import requests
-
-API = "http://127.0.0.1:9090/panel/api"
-TOKEN = "ваш-секретный-токен"
-HEADERS = {"Authorization": f"Bearer {TOKEN}"}
-
-# Список пользователей
-users = requests.get(f"{API}/users", headers=HEADERS).json()
-for user in users["data"]["users"]:
-    print(f"Ключ: {user['key'][:8]}... | Вх.{user['bytes_up']} Исх.{user['bytes_down']}")
-
-# Создать пользователя
-resp = requests.post(f"{API}/users", headers=HEADERS,
-                     json={"limit_bytes": 10 * 1024**3})
-print(f"Новый ключ: {resp.json()['data']['key']}")
+curl -s -H "$T" $API/server/status
+curl -s -H "$T" $API/users
+curl -s -H "$T" -H "Content-Type: application/json" -d '{"name":"alice","limit_bytes":10737418240}' $API/users
+curl -s -H "$T" -X PUT -H "Content-Type: application/json" -d '{"limit_bytes":null}' $API/users/$KEY/limit
+curl -s -H "$T" -X DELETE $API/users/$KEY
+curl -s -H "$T" $API/users/$KEY/share
 ```
 
 ---
 
-## Интеграция с панелями
-
-API спроектирован для совместимости с архитектурой панелей вроде **3x-ui** и **RemnaWave**. Типичная интеграция:
-
-1. Вызывает `POST /users` для создания ключей доступа новым подписчикам.
-2. Периодически опрашивает `GET /users` для отслеживания потребления трафика.
-3. Использует `PUT /users/{key}/limit` для установки квот.
-4. Вызывает `DELETE /users/{key}` при истечении подписки.
-5. Опционально пишет в `POST /audit`, чтобы вести человекочитаемый журнал событий рядом со своими логами.
-
----
-
-## API подписки
-
-### Получение конфигурации клиента
-
-```
-GET /subscribe/{access_key}
-```
-
-Возвращает готовую конфигурацию клиента для данного ключа доступа. **Bearer-токен не требуется** — сам ключ доступа аутентифицирует запрос.
-
-**Ответ по умолчанию** (`Accept: application/json`):
-```json
-{
-  "ok": true,
-  "data": {
-    "mode": "client",
-    "server": "example.com:50000",
-    "access_key": "c8a6fde902b4e23910cde882b7cf1612",
-    "socks5_bind": "127.0.0.1:1088",
-    "tun": {"enable": false, "dns": "1.1.1.1"},
-    "mux": {"enabled": false, "sessions": 1},
-    "debug": false
-  }
-}
-```
-
-**Ответ в виде ссылки** (`Accept: text/plain`):
-```
-ostp://c8a6fde902b4e23910cde882b7cf1612@example.com:50000
-```
-
-### Примеры
-
-```bash
-# Получить конфиг клиента
-curl -s http://127.0.0.1:9090/panel/api/subscribe/c8a6fde902b4e23910cde882b7cf1612 | jq
-
-# Получить share-ссылку
-curl -s -H "Accept: text/plain" \
-  http://127.0.0.1:9090/panel/api/subscribe/c8a6fde902b4e23910cde882b7cf1612
-```
-
----
-
-[← Конфигурация](Configuration_ru) | [Протокол →](Protocol-Design_ru)
+[← Фильтрующий DNS](DNS-Tunneling_ru) | [Устройство протокола →](Protocol-Design_ru)

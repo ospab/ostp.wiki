@@ -1,113 +1,66 @@
 # OSTP — Ospab Stealth Transport Protocol
 
-![GitHub Release](https://img.shields.io/github/v/release/ospab/ostp?style=flat-square&color=blue)
-![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-green.svg?style=flat-square)
-![Build](https://img.shields.io/github/actions/workflow/status/ospab/ostp/release.yml?style=flat-square&label=CI%2FCD)
-![Crypto](https://img.shields.io/badge/Crypto-Noise__NNpsk0-blueviolet?style=flat-square)
-![Transport](https://img.shields.io/badge/Transport-UDP%20ARQ-informational?style=flat-square)
-
-Добро пожаловать в **OSTP Wiki** — официальную документацию протокола Ospab Stealth Transport Protocol.
-
 [English version](Home)
 
----
+OSTP — зашифрованный туннель для сетей с активной фильтрацией трафика (DPI). Клиент на компьютере или телефоне отправляет трафик через ваш
+собственный сервер. Всё в одном репозитории: протокол, сервер, утилита `ostp`, десктопное и Android-приложения.
 
-## Документация
+Эта wiki — короткое практическое руководство. Подробный справочник лежит в [`docs/`](https://github.com/ospab/ostp/tree/alpha/docs)
+репозитория; если они расходятся, прав `docs/`.
 
-| Страница | Описание |
+## Страницы
+
+| Страница | Что там |
 |---|---|
-| [Установка](Installation_ru) | Настройка сервера и клиента — установка в одну строку |
-| [Конфигурация](Configuration_ru) | Полный справочник конфигурации сервера и клиента |
-| [DNS-резолвер](DNS-Tunneling_ru) | Встроенный AdBlock/DoH-резолвер для туннелированных клиентов (это не транспорт — см. [UoT](Protocol-Design_ru) для сетей, блокирующих UDP) |
-| [API управления](Management-API_ru) | REST API для панелей, дашбордов и автоматизации |
-| [Протокол](Protocol-Design_ru) | Wire format, криптография, обфускация, DPI-устойчивость |
-| [Ссылки-приглашения](Share-Links_ru) | Формат URI `ostp://` для подключения в один клик |
-| [GUI-клиент](GUI-Client_ru) | Десктопное приложение для Windows/macOS |
-| [Сборка](Building-from-Source_ru) | Компиляция для 14+ целевых платформ |
-| [FAQ](FAQ_ru) | Часто задаваемые вопросы |
+| [Установка](Installation_ru) | Скрипты установки, приложения, куда что ставится |
+| [Конфигурация](Configuration_ru) | Все разделы конфига сервера, клиента и ретранслятора |
+| [Домены и TLS](TLS-and-Domains_ru) | TLS на 443 с настоящим сертификатом, с nginx/Apache/Caddy или без |
+| [Ссылки для подключения](Share-Links_ru) | Формат ссылок `ostp://` |
+| [Фильтрующий DNS](DNS-Tunneling_ru) | DNS-резолвер сервера для подключённых клиентов |
+| [API управления](Management-API_ru) | REST API веб-панели для скриптов и своих инструментов |
+| [Устройство протокола](Protocol-Design_ru) | Как работает протокол и что он скрывает, а что нет |
+| [Приложения для ПК и Android](GUI-Client_ru) | Приложения, режимы и частые проблемы |
+| [Сборка из исходников](Building-from-Source_ru) | Сборка бинарника, приложений, другие платформы |
+| [FAQ](FAQ_ru) | Частые вопросы, в том числе неудобные |
 
----
+## Транспорты
 
-## Что такое OSTP?
+| Транспорт | Что на проводе | Когда использовать |
+|---|---|---|
+| **UDP** | Датаграммы из случайных на вид байтов, своя надёжность OSTP | Сети, где незнакомый UDP не трогают; самый быстрый |
+| **UoT** | Те же пакеты внутри обычного TCP-соединения с префиксом длины | Сети, где незнакомый UDP блокируют или режут |
+| **TLS** | UoT внутри настоящего TLS с настоящим сертификатом на вашем домене, порт 443 | Сети с жёсткой фильтрацией; выглядит как HTTPS к сайту |
 
-**Ospab Stealth Transport Protocol** — протокол туннелирования на основе UDP, спроектированный для максимальной устойчивости к DPI, ТСПУ и активному зондированию. Каждый байт на проводе криптографически неотличим от случайного шума.
+## Статус и ограничения
 
-### Ключевые возможности
+Прочитайте, прежде чем полагаться на OSTP:
 
-| Возможность | Детали |
-|---|---|
-| **Полная обфускация** | Заголовки, данные и метаданные — всё зашифровано. Принцип Керкгоффса. |
-| **Noise NNpsk0** | X25519 + ChaChaPoly + BLAKE2s — forward secrecy, без PKI |
-| **Надёжный UDP** | Selective ACK, NACK, восстановление пропусков, настраиваемый буфер реордеринга |
-| **Congestion Control** | BBR-подобное адаптивное окно с оценкой bandwidth и RTT |
-| **Мультиплексирование** | Несколько TCP-потоков в одной зашифрованной UDP-сессии |
-| **Бесшовный роуминг** | WiFi в LTE без разрыва сессии — отслеживание по session ID, а не IP |
-| **API управления** | REST API с per-user статистикой, лимитами и управлением ключами |
-| **Fallback-сервер** | TCP-прокси на nginx/caddy — выглядит как обычный сайт для DPI |
-| **Multi-Listener** | Привязка к нескольким адресам/портам одновременно |
-| **Структурное логирование** | `tracing` с `RUST_LOG` фильтрацией — debug/info/warn/error |
-| **Кроссплатформенность** | Windows, Linux, macOS, Android, FreeBSD, MIPS, RISC-V |
+- **Проект молодой, его ведёт один человек.** Выпуски выходят часто, беты могут что-то ломать. Если нужна стабильность, закрепите версию
+  через `ostp update -v X`, а перед обновлением читайте [журнал изменений](https://github.com/ospab/ostp/blob/alpha/CHANGELOG.ru.md)
+  (`ostp changelog`).
+- **«Похоже на случайные данные» — не то же самое, что «невидимо».** В UDP и UoT нет постоянных байтов, но фильтр может считать
+  подозрительным любой неопознанный трафик с высокой энтропией, а объём и тайминги всё равно выдают, что используется туннель. Где
+  фильтрация жёсткая, используйте TLS. См. [Устройство протокола](Protocol-Design_ru#что-протокол-не-скрывает).
+- **Заблокированный IP сервера остаётся заблокированным.** Системы фильтрации, классифицировав трафик, блокируют IP и порт; помогает новый
+  адрес, а не настройка. Пускайте сервисы своей страны мимо туннеля (исключения), чтобы они не видели и не сообщали адрес вашего сервера.
+- **Несовместим** с Xray, sing-box, WireGuard и другими: сервер OSTP обслуживает только клиентов OSTP.
+- **Ограничения платформ:** исключение процессов работает только на Windows; десктопное приложение на macOS умеет только режим прокси
+  (CLI на macOS может работать в TUN от root).
 
----
+## Установка одной строкой
 
-## Быстрая установка
-
-### Linux
 ```bash
+# Linux, от root: сервер или клиент командной строки
 bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.sh)
 ```
 
-### Windows (PowerShell, от имени Администратора)
 ```powershell
+# Windows, PowerShell от имени администратора: CLI
 irm https://raw.githubusercontent.com/ospab/ostp/master/scripts/install.ps1 | iex
 ```
 
-### Вручную
-Скачайте с **[GitHub Releases](https://github.com/ospab/ostp/releases)**.
-
----
-
-## Быстрый старт
-
-```bash
-# Генерация конфига сервера
-./ostp init server
-
-# Генерация конфига клиента
-./ostp init client
-
-# Проверка конфига
-./ostp check
-
-# Запуск (использует config.json из текущей директории)
-./ostp
-
-# Подключение по ссылке напрямую, без файла конфига
-./ostp connect "ostp://ACCESS_KEY@server.com:50000"
-
-# Генерация 5 ключей доступа
-./ostp gk -n 5
-```
-
----
-
-## Сравнение
-
-| Возможность | sing-box | xray-core | Hysteria2 | **OSTP** |
-|---|---|---|---|---|
-| API управления | Да | Да (gRPC) | Да | Да (REST) |
-| Per-user статистика | Да | Да | Да | Да |
-| Лимиты трафика | Да | Да | Да | Да |
-| Congestion control | BBR | N/A | Brutal/BBR | BBR-inspired |
-| Fallback веб-сервер | Да | Да | Да | Да |
-| Структурное логирование | Да | Да | Да | Да |
-| CLI валидация конфига | Да | Да | — | Да |
-| Полная обфускация трафика | Частично | Частично | — | Да |
-| Нативная DPI-устойчивость | — | — | — | Да |
-
----
+Приложения и готовые бинарники — на странице [Releases](https://github.com/ospab/ostp/releases). Подробнее: [Установка](Installation_ru).
 
 ## Лицензия
 
-GNU Affero General Public License v3.0 (AGPL-3.0). Полный текст — [LICENSE](https://github.com/ospab/ostp/blob/master/LICENSE).
+GNU Affero General Public License v3.0 (AGPL-3.0), см. [LICENSE](https://github.com/ospab/ostp/blob/master/LICENSE).

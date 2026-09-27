@@ -144,8 +144,12 @@ Transport options (UoT only):
 
 The certificate is checked against the bundled Mozilla root store. This works the same on Android, Windows and minimal Linux.
 
-SNI and `Host` always use the configured name, not the resolved address, including on the NAT64 fallback.
+SNI and `Host` always use the configured name, not the resolved address, including on the NAT64 fallback. Before 0.4.6-beta.5 the desktop and CLI clients sent the resolved IP when `tls_sni` was empty, which failed the certificate check or reached the web server's default site; on those versions set `tls_sni` to your domain.
 
 Inside TLS, junk packets and first-packet fragmentation are skipped (encrypted, they hide nothing).
 
 Share links carry the same options: `ostp://KEY@vpn.example.com:443?type=uot&tls=1&path=%2FXk3p…`. See [Share Links](Share-Links) for every parameter. The Android app and the desktop GUI have the same switches in the profile editor, with "don't verify certificate" marked as insecure.
+
+---
+
+[← Configuration](Configuration) | [Share Links →](Share-Links)

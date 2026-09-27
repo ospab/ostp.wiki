@@ -1,74 +1,89 @@
 # FAQ
 
-[Russian / Русский](FAQ_ru)
+[Русская версия](FAQ_ru)
 
 ## General
 
-### What is the difference between OSTP and other proxy protocols?
+### How is OSTP different from VLESS, Shadowsocks, Hysteria and others?
 
-OSTP is designed specifically for DPI/TSPU resistance. Unlike Shadowsocks, VMess, or VLESS, OSTP:
-- Has no protocol-specific magic bytes or version fields
-- Derives all obfuscation parameters from the access key
-- Uses UDP with Noise protocol for key exchange
-- Cannot be identified by binary analysis
+It is its own protocol and its own stack, written from scratch: the handshake, reliability, obfuscation, server, CLI and apps. On UDP and
+plain UoT it does not imitate another protocol; the bytes look random from the first one. Its TLS transport runs over a real certificate
+on your domain. It has seamless roaming that keeps connections open across network changes. It is **not** a mature ecosystem: one
+maintainer, fewer clients, less real-world testing than Xray or sing-box.
 
-### Is OSTP compatible with xray-core or sing-box?
+### Is it compatible with Xray, sing-box or WireGuard clients?
 
-No. OSTP is a standalone protocol with its own transport and encryption. It is not a plugin for existing proxy frameworks.
+No. An OSTP server serves OSTP clients only, and OSTP clients connect only to OSTP servers.
 
-### Does OSTP support multiple users?
+### Does one server support many users?
 
-Yes. The server accepts multiple access keys in the `access_keys` array. Each key creates an independent encrypted session.
+Yes. Each access key is a user, with an optional name and traffic cap; the panel and API manage them.
 
-## Connection
+## Connecting
 
-### Why does the handshake fail?
+### The handshake fails. What should I check?
 
-1. **Wrong access key** — Keys must match exactly between client and server
-2. **UDP blocked** — Some networks block UDP entirely. Switch the client's `transport.mode` to `uot` (UDP-over-TCP, see [Protocol Design](Protocol-Design))
-3. **Port blocked** — Try using port 443 or 8443
-4. **Version mismatch** — Client and server derive different keys on a protocol-version mismatch and simply fail to handshake (there's no plaintext version negotiation) — make sure both sides run the same OSTP version
+1. The key: it must be one of the server's `access_keys`.
+2. Versions: client and server must speak the same protocol version, otherwise they derive different keys and the handshake simply
+   fails, with no error message on the wire. Update both.
+3. The transport: if UDP fails and TCP works, the network blocks UDP; use `uot` or TLS.
+4. The server: `journalctl -u ostp -f` while the client connects. If the server logs your handshake but the client gets no answer, the answer
+   is lost on the way back (or, on servers before 0.4.6-beta.5, `127.0.0.1` was first in `listen`). If the server logs nothing, the
+   packets do not reach it.
+5. The address: if nothing at all reaches the server from your network but it works from elsewhere, the address may be blocked. See below.
 
-### What ports does OSTP use?
+### Which ports does it use?
 
-Default: UDP port 50000. This is configurable, and `uot` mode lets you use a normal TCP port like 443.
+Whatever `listen` says; the templates use 50000, UDP and TCP on the same port. The TLS transport uses 443. You can use any port, but a
+port does not make traffic look like something else.
 
-### Does OSTP work over TCP?
+### My server's IP was blocked. Can a setting fix that?
 
-Yes, via the **UoT (UDP-over-TCP)** transport mode: each OSTP datagram is carried inside a plain, length-prefixed TCP stream with no protocol mimicry. Set `"transport": {"mode": "uot"}` in `config.json` on both client and server. See [Configuration](Configuration).
+No. Filtering systems that classify traffic then block by IP (and port) for everyone; a blocked address rarely comes back. Move to a new
+address. To make it last longer: prefer the TLS transport where filtering is heavy, and exclude your own country's services (banks,
+government sites, local messengers) from the tunnel, so they do not see and log your server's address.
+
+## Detection
+
+### Can my provider see that I use OSTP?
+
+It cannot read your traffic, and on UDP/UoT there are no fixed bytes to match. But:
+
+- traffic that looks fully random from the first byte can be flagged precisely because it matches nothing known;
+- volume and timing show that some tunnel is in use;
+- the TLS handshake of the client comes from `rustls`, not a browser.
+
+So "hard to identify" is honest; "undetectable" is not. See [Protocol Design](Protocol-Design#what-it-does-not-hide).
+
+### What is Kerckhoffs's principle here?
+
+The code is public; only the access key is secret. Without a key an observer cannot unmask headers, complete a handshake or tell junk from data.
+It does not mean traffic analysis is impossible, only that knowing the code is not enough to decrypt or impersonate.
 
 ## Performance
 
-### What is the expected overhead?
+### What is the overhead?
 
-Approximately 50-100 bytes per packet for AEAD encryption, nonce, and session header. On high-bandwidth connections, overhead is negligible (<1%).
+Every packet carries about 40 bytes of headers and authentication tag. Padding matters more: the client pads small packets up to at least
+about 220 bytes, and the server rounds sizes up to 64-byte steps and adds up to 256 random bytes. Full-size packets (downloads) stay within
+the MTU, so bulk traffic costs little; traffic made of many small packets (chats, games, ACKs) can cost several times its size. UoT adds
+TCP's overhead, TLS adds its records. The padding is the price of hiding message sizes.
 
-### How does multiplexing work?
+### Do I need `mux`?
 
-Every proxied TCP connection and UDP flow already rides the same single encrypted OSTP session by default — that per-flow multiplexing is always on, not something you enable. Separately, the opt-in `mux` config block can run more than one full OSTP session to the server in parallel, spreading traffic (and loss) across multiple independent sessions to improve throughput on lossy networks. See [Protocol Design](Protocol-Design) and [Configuration](Configuration).
+Usually not. One session already carries all your connections. `mux` runs several sessions in parallel to spread loss on bad networks; it
+also makes more connections for a filter to look at.
 
 ## Security
 
-### What cryptography does OSTP use?
+### What cryptography is used?
 
-- **Key Exchange**: Noise_NNpsk0 (X25519 + ChaChaPoly + BLAKE2s)
-- **Key Derivation**: HKDF-SHA256 (RFC 5869)
-- **Transport Encryption**: ChaCha20-Poly1305 AEAD
-- **Obfuscation Masks**: HMAC-SHA256
+Noise `NNpsk0` with X25519, ChaCha20-Poly1305 and BLAKE2s for the handshake, ChaCha20-Poly1305 per packet, HKDF-SHA256 to derive secrets from the
+access key, HMAC-SHA256 for header masks. Sessions have forward secrecy.
 
-### Can my ISP detect OSTP traffic?
+### How do I report a vulnerability?
 
-OSTP is designed to make detection as difficult as possible:
-- All bytes on the wire are indistinguishable from random
-- No static signatures or patterns
-- Padding ranges vary per access key
-- The binary contains no protocol-specific strings
-
-However, traffic analysis (timing, volume patterns) may still reveal tunnel usage. OSTP includes adaptive padding to mitigate this.
-
-### What does Kerckhoffs's principle mean for OSTP?
-
-It means that even with full access to the source code and binary, an adversary cannot build a DPI filter without knowing a valid access key. The protocol's security depends solely on the secrecy of the key.
+Privately, see [SECURITY.md](https://github.com/ospab/ostp/blob/alpha/SECURITY.md).
 
 ---
 

@@ -1,37 +1,37 @@
-# DNS Resolver (formerly "DNS Tunneling")
+# Filtering DNS
 
-[Russian / Русский](DNS-Tunneling_ru)
+[Русская версия](DNS-Tunneling_ru)
 
-> **This page used to document a `dnstt`-based DNS-tunneling transport.** That transport (and its vendored `dnstt` implementation) was removed from the codebase — there is no `dns` transport type, no `pubkey`/`privkey`/NS-delegation setup, and no way to carry OSTP traffic inside DNS queries in current OSTP versions. If you arrived here from an old link or an `ostp://...?type=dns...` share link, that configuration will no longer work. See [Share Links](Share-Links) for the current, supported query parameters.
+> This page's address says "DNS tunneling" for old links. OSTP has **no DNS tunnel**: a `dnstt`-based transport existed in old versions and
+> was removed. `ostp://...?type=dns` links do not work. For networks that block UDP, use the UoT or TLS transport.
 
-For networks that block or heavily throttle unrecognized UDP, use the **UoT (UDP-over-TCP)** transport instead — it carries the same fully-encrypted, unmodified OSTP datagrams over a plain TCP connection with a 2-byte length prefix, with no protocol mimicry. See [Protocol Design](Protocol-Design) and [Configuration](Configuration) (`transport.mode: "uot"`).
+The server has a filtering DNS resolver for **connected clients** (the `ostp-dns` crate), similar to AdGuard Home: block lists, your own
+rules, local names, safe search. It does not carry OSTP traffic and is not reachable from outside the tunnel.
 
----
-
-## What the server's `dns` block actually does today
-
-The server still has a built-in DNS component (`dns.rs`), but it solves a different problem: it is a **resolver for already-tunneled clients**, not a transport that carries OSTP traffic itself.
-
-```jsonc
-{
-  "mode": "server",
-  "dns": {
-    "enabled": true,
-    "intercept_all_port53": false,
-    "local_port": 50053,
-    "doh_upstream": "https://cloudflare-dns.com/dns-query",
-    "adblock_urls": ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"],
-    "custom_domains": { "router.lan": "192.168.1.1" }
-  }
-}
+```bash
+ostp dns enable                          # on, with the AdGuard DNS filter list
+ostp dns status                          # what is on, lists, rules, upstreams
+ostp dns list presets                    # adguard, adaway, stevenblack, oisd-small, hagezi-light
+ostp dns list add oisd-small
+ostp dns block tracker.example.com
+ostp dns allow cdn.example.com
+ostp dns rewrite add panel.ostp 10.1.0.1 # a name for the panel inside the tunnel
+ostp dns service block tiktok
+ostp dns safesearch on
+ostp dns upstream add tls://dns.quad9.net
+ostp dns test ads.example.com            # which rule decides a name
+ostp dns disable [--intercept-only]
 ```
 
-- Listens on `local_port` (default `50053`) for plain DNS queries arriving **through the already-established tunnel** (a client points its `tun.dns` or system resolver at `<server_ip>:50053`).
-- Answers `custom_domains` overrides directly, blocks anything matching `adblock_urls` hosts lists, and forwards everything else via DNS-over-HTTPS to `doh_upstream`.
-- `intercept_all_port53: true` additionally catches and resolves *any* UDP traffic to port 53 that reaches the tunnel, even with the full resolver disabled — this exists purely to prevent DNS leaks, not to move OSTP payload.
+With filtering on, every way a client resolves names goes through it: plain DNS to any address is answered by the server, DNS over TCP is
+redirected, and DoT/DoQ and encrypted DNS to well-known public resolvers are refused (`doh-bypass`), so apps fall back to the filtered DNS.
+The panel has a DNS page with statistics, the query log and every setting.
 
-This has no relationship to bypassing a firewall that blocks OSTP itself — for that, see UoT above.
+Full reference: [Built-in DNS in docs/en/server.md](https://github.com/ospab/ostp/blob/alpha/docs/en/server.md#built-in-dns-ostp-dns).
+
+**Limits:** it filters by name only, so an app that connects by IP address or brings its own encrypted DNS to a resolver the list does not
+know is not filtered. Regex rules and unknown adblock modifiers are skipped (counted in `ostp dns status`).
 
 ---
 
-[← Configuration](Configuration) | [Management API →](Management-API)
+[← Share Links](Share-Links) | [Management API →](Management-API)
