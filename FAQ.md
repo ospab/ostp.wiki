@@ -8,7 +8,7 @@
 
 It is its own protocol and its own stack, written from scratch: the handshake, reliability, obfuscation, server, CLI and apps. On UDP and
 plain UoT it does not imitate another protocol; the bytes look random from the first one. Its TLS transport runs over a real certificate
-on your domain. It has seamless roaming that keeps connections open across network changes. It is **not** a mature ecosystem: one
+on your domain. A session survives network changes (roaming), so open connections stay up. It is not a mature ecosystem: one
 maintainer, fewer clients, less real-world testing than Xray or sing-box.
 
 ### Is it compatible with Xray, sing-box or WireGuard clients?
@@ -27,7 +27,7 @@ Yes. Each access key is a user, with an optional name and traffic cap; the panel
 2. Versions: client and server must speak the same protocol version, otherwise they derive different keys and the handshake simply
    fails, with no error message on the wire. Update both.
 3. The transport: if UDP fails and TCP works, the network blocks UDP; use `uot` or TLS.
-4. The server: `journalctl -u ostp -f` while the client connects. If the server logs your handshake but the client gets no answer, the answer
+4. The server: `ostp log -f` while the client connects. If the server logs your handshake but the client gets no answer, the answer
    is lost on the way back (or, on servers before 0.4.6-beta.5, `127.0.0.1` was first in `listen`). If the server logs nothing, the
    packets do not reach it.
 5. The address: if nothing at all reaches the server from your network but it works from elsewhere, the address may be blocked. See below.

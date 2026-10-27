@@ -21,19 +21,19 @@ This writes the `api` section:
   "bind": "127.0.0.1:9090",
   "webpath": "k3v9x",          // the panel is at /<webpath>/, the API at /<webpath>/api/; "/panel" when empty
   "username": "admin",
-  "password_hash": "…",        // SHA-256 hex, see `ostp hash-password`
+  "password_hash": "…",        // salted PBKDF2-SHA256, see `ostp panel passwd`
   "token": "…"                 // optional static token
 }
 ```
 
-**Read this before exposing it:**
+Read this before exposing it:
 
-- **With no username, password and token set, the API is open to anyone who can reach `bind`.** `ostp panel enable` asks for credentials
-  for this reason; do not remove them.
+- With no sign-in set (a username with a password hash, or a token), the API does not start at all, whatever `bind` is. Loopback is no
+  protection: every client reaches the server's `127.0.0.1` through the tunnel as `10.1.0.1`. `ostp panel enable` asks for a sign-in.
 - Keep `bind` on `127.0.0.1` and open the panel through the tunnel (`ostp dns rewrite add panel.ostp 10.1.0.1`, then
   `http://panel.ostp:<port>/<webpath>/` from a connected client), through an SSH tunnel, or behind your web server with TLS. The API itself
   speaks plain HTTP.
-- The password is stored as an unsalted SHA-256 hash, so use a long random password.
+- The password is stored salted (PBKDF2-HMAC-SHA256, 300,000 rounds); at least 8 characters. A bare SHA-256 hash from an older version still signs in, and `ostp panel status` asks to set the password again. Failed sign-ins are limited to 10 a minute for the whole server; past that, every sign-in gets `429`, the right password too.
 - Only one signed-in session exists at a time: signing in again logs the previous session out. Scripts should use the static token.
 
 ## Authentication
@@ -65,7 +65,7 @@ All paths below are relative to `/<webpath>/api` (default `/panel/api`).
 | `PUT` | `/dns/settings` | Change DNS settings, applied at once |
 | `POST` | `/dns/update`, `/dns/test` | Download the lists now; test a name |
 | `POST` | `/login` | Sign in with username and password |
-| `GET` | `/subscribe/{key}` | A client config for one key; **no token**: the key itself authenticates |
+| `GET` | `/subscribe/{key}` | A client config for one key; no token: the key itself authenticates |
 
 `/subscribe/{key}` returns a ready client config as JSON, over TLS when the server has a domain (`?transport=udp` for the UDP one). With
 `Accept: text/plain` it returns `{"ok": true, "data": "ostp://...", "links": {"udp": ..., "tls": ...}}`. It is not the same as the
@@ -87,4 +87,4 @@ curl -s -H "$T" $API/users/$KEY/share
 
 ---
 
-[← Filtering DNS](DNS-Tunneling) | [Protocol Design →](Protocol-Design)
+[← Filtering DNS](Filtering-DNS) | [Protocol Design →](Protocol-Design)

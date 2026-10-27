@@ -13,7 +13,7 @@ Built with Tauri, interface in English and Russian.
 - **Two modes.** *Proxy*: a local SOCKS5/HTTP proxy, set as the system proxy on Windows. *TUN*: every app's traffic, through a virtual
   adapter; runs in `ostp-tun-helper`, a privileged helper process (Windows and Linux). On Windows the installer registers the helper, so the
   app itself does not need to be started as Administrator.
-- **Exclusions**: domains, IP ranges and, on Windows, processes that bypass the tunnel.
+- **Exclusions**: domains, IP ranges and, on Windows and Linux, processes that bypass the tunnel.
 - **Network check**: the network prober tries every transport against your server and looks for filtering on the path.
 - **TLS profile options**, update check, kill switch, the connection log.
 

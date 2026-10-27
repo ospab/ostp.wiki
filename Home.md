@@ -16,7 +16,7 @@ and is the source of truth when the two disagree.
 | [Configuration](Configuration) | Every section of the server, client and relay config |
 | [Domains & TLS](TLS-and-Domains) | TLS on 443 with a real certificate, with or without nginx/Apache/Caddy |
 | [Share Links](Share-Links) | The `ostp://` link format |
-| [Filtering DNS](DNS-Tunneling) | The server's DNS resolver for connected clients |
+| [Filtering DNS](Filtering-DNS) | The server's DNS resolver for connected clients |
 | [Management API](Management-API) | The web panel's REST API, for scripts and your own tools |
 | [Protocol Design](Protocol-Design) | How the protocol works and what it does and does not hide |
 | [Desktop & Android apps](GUI-Client) | The apps, their modes and common problems |
@@ -27,23 +27,23 @@ and is the source of truth when the two disagree.
 
 | Transport | On the wire | When to use it |
 |---|---|---|
-| **UDP** | Datagrams of random-looking bytes, OSTP's own reliability | Networks that do not touch unknown UDP; fastest |
-| **UoT** | The same packets in a plain TCP connection, length-prefixed | Networks that block or throttle unknown UDP |
-| **TLS** | UoT inside real TLS with a real certificate on your domain, port 443 | Networks with heavy filtering; looks like HTTPS to a website |
+| UDP | Datagrams of random-looking bytes, OSTP's own reliability | Networks that do not touch unknown UDP; fastest |
+| UoT | The same packets in a plain TCP connection, length-prefixed | Networks that block or throttle unknown UDP |
+| TLS | UoT inside real TLS with a real certificate on your domain, port 443 | Networks with heavy filtering; looks like HTTPS to a website |
 
 ## Status and limitations
 
 Read this before relying on OSTP:
 
-- **It is a young project run by one person.** Releases come often; betas can break things. Pin a version with `ostp update -v X` if you
+- It is a young project run by one person. Releases come often; betas can break things. Pin a version with `ostp update -v X` if you
   need stability, and read the [changelog](https://github.com/ospab/ostp/blob/alpha/CHANGELOG.md) (`ostp changelog`) before updating.
-- **"Looks like random data" is not the same as "invisible".** UDP and UoT traffic has no fixed bytes, but a filter can treat any unidentified
+- "Looks like random data" is not the same as "invisible". UDP and UoT traffic has no fixed bytes, but a filter can treat any unidentified
   high-entropy traffic as suspicious, and traffic volume and timing still show that a tunnel is in use. Where filtering is heavy, use the TLS
   transport. See [Protocol Design](Protocol-Design#what-it-does-not-hide).
-- **A blocked server IP stays blocked.** Filtering systems block by IP and port once they classify traffic; the fix is a new address, not a
+- A blocked server IP stays blocked. Filtering systems block by IP and port once they classify traffic; the fix is a new address, not a
   setting. Keep services from your own country out of the tunnel (exclusions), so they do not see and report your server's address.
-- **Not compatible** with Xray, sing-box, WireGuard or anything else: an OSTP server serves OSTP clients only.
-- **Platform gaps:** process exclusions work on Windows only; the macOS desktop app has proxy mode only (the CLI can run TUN on macOS as root).
+- Not compatible with Xray, sing-box, WireGuard or anything else: an OSTP server serves OSTP clients only.
+- Platform gaps: process exclusions work on Windows and Linux (not on Android, which has per-app routing); the macOS desktop app has proxy mode only (the CLI can run TUN on macOS as root).
 
 ## Install in one line
 

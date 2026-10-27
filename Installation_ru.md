@@ -22,11 +22,21 @@ bash <(curl -Ls https://raw.githubusercontent.com/ospab/ostp/master/scripts/inst
 Другой канал: `bash <(curl -Ls .../install.sh) -b beta` (или `-b alpha`). Дальнейшие обновления: `ostp update`, `ostp update -b beta`,
 `ostp update -v 0.4.6-beta.5`.
 
+Каталог `/etc/ostp` имеет права 700, а `config.json` — 600: в файле все ключи доступа и вход в панель. Параметр `-y` (вместе с
+`--port N`, `--host H`, `--user NAME`) ставит без вопросов; так им пользуется десктопное приложение по SSH.
+
+Служба — systemd-юнит `ostp`, его регистрирует `ostp setup`:
+
 ```bash
-systemctl status ostp        # состояние и последние строки лога
-journalctl -u ostp -f        # следить за логом
-systemctl restart ostp
+ostp start
+ostp stop
+ostp restart
+ostp status          # работает ли, с какого времени, последние строки лога
+ostp log -n 100 -f   # последние 100 строк (по умолчанию 50), затем следить за новыми
 ```
+
+`ostp log` читает журнал службы на Linux и `ostp.log` в остальных системах. На Windows и macOS службы нет: запускайте `ostp` в
+терминале или пользуйтесь приложением.
 
 ## Windows: CLI
 

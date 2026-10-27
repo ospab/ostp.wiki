@@ -47,9 +47,9 @@ ostp import  "https://vpn.example.com/sub/<token>"   # import a subscription
 
 Keep the link in quotes: the shell would otherwise cut it at `&` or `?`.
 
-**A link is a credential.** Anyone who has it can use your server under that key. Share it privately, and remove a user's key (panel,
+A link is a credential. Anyone who has it can use your server under that key. Share it privately, and remove a user's key (panel,
 API) when they should lose access.
 
 ---
 
-[← Domains & TLS](TLS-and-Domains) | [Filtering DNS →](DNS-Tunneling)
+[← Domains & TLS](TLS-and-Domains) | [Filtering DNS →](Filtering-DNS)

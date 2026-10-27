@@ -21,11 +21,21 @@ The script:
 Another channel: `bash <(curl -Ls .../install.sh) -b beta` (or `-b alpha`). Later updates: `ostp update`, `ostp update -b beta`,
 `ostp update -v 0.4.6-beta.5`.
 
+The config directory `/etc/ostp` is mode 700 and `config.json` mode 600, because the file holds every access key and the panel sign-in.
+`-y` (with `--port N`, `--host H`, `--user NAME`) installs without questions; the desktop app uses it over SSH.
+
+The service is the systemd unit `ostp`, registered by `ostp setup`:
+
 ```bash
-systemctl status ostp        # state and last log lines
-journalctl -u ostp -f        # follow the log
-systemctl restart ostp
+ostp start
+ostp stop
+ostp restart
+ostp status          # running or not, since when, last log lines
+ostp log -n 100 -f   # last 100 lines (default 50), then follow
 ```
+
+`ostp log` reads the service journal on Linux and `ostp.log` elsewhere. Windows and macOS have no service: run `ostp` in a terminal or
+use the app.
 
 ## Windows: CLI
 

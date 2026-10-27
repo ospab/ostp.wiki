@@ -11,7 +11,7 @@ ostp check             # validate the file and print a summary
 ostp migrate --dry-run # show how an older file would be upgraded
 ```
 
-**You rarely need to edit the file by hand.** `ostp setup`, `ostp cert`, `ostp sub`, `ostp panel` and `ostp dns` write their sections for you,
+You rarely need to edit the file by hand. `ostp setup`, `ostp cert`, `ostp sub`, `ostp panel` and `ostp dns` write their sections for you,
 validate them, keep `config.json.bak` and restart the service. Absent sections and fields mean "default".
 
 Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+), `log_level` (`error`, `warn`, `info`, `debug`, `trace`).
@@ -52,7 +52,7 @@ Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+
 | `fallback` | `enabled`, `listen`, `target`: an extra TCP listener that hands anything that is not OSTP to `target` (a real website). |
 | `domain`, `tls` | The server's domain for links, and TLS on 443. See [Domains & TLS](TLS-and-Domains). |
 | `subscription` | `enabled`, `path`, `name`, `update_interval_hours`, `include`. Needs a domain with TLS. Managed with `ostp sub`. |
-| `dns` | The filtering resolver. Managed with `ostp dns`; see [Filtering DNS](DNS-Tunneling). |
+| `dns` | The filtering resolver. Managed with `ostp dns`; see [Filtering DNS](Filtering-DNS). |
 
 ### Outbound: upstream proxy and rules
 
@@ -116,7 +116,7 @@ and replaced through the API (`/router/rules`).
 | `transport.ttl_desync`, `ttl_desync_ttl`, `ttl_desync_count`, `ttl_desync_auto` | UDP: decoy packets with a low TTL before the handshake, which die before the server but can confuse filtering on the way. Off by default. |
 | `tun.enable` | Full-system VPN through a TUN adapter instead of the proxy. Needs administrator/root rights (the desktop apps use a helper). |
 | `tun.dns`, `tun.kill_switch` | DNS for the TUN adapter; kill switch blocks traffic outside the tunnel while it is down. |
-| `exclude` | Traffic that skips the tunnel: domain suffixes, IP ranges, and on Windows process names. Changes apply without reconnecting. |
+| `exclude` | Traffic that skips the tunnel: domain suffixes, IP ranges, and, on Windows and Linux, process names. Changes apply without reconnecting. |
 | `mux` | Run several OSTP sessions in parallel. Not needed for many connections (one session already carries all of them); it only spreads load and loss. |
 
 Templates from `ostp init client` still contain `tun.wintun_path` and `tun.ipv4_address`; both are ignored, and `ostp migrate` removes them.

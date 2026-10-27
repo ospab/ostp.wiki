@@ -1,11 +1,8 @@
 # Filtering DNS
 
-[Русская версия](DNS-Tunneling_ru)
+[Русская версия](Filtering-DNS_ru)
 
-> This page's address says "DNS tunneling" for old links. OSTP has **no DNS tunnel**: a `dnstt`-based transport existed in old versions and
-> was removed. `ostp://...?type=dns` links do not work. For networks that block UDP, use the UoT or TLS transport.
-
-The server has a filtering DNS resolver for **connected clients** (the `ostp-dns` crate), similar to AdGuard Home: block lists, your own
+The server has a filtering DNS resolver for connected clients (the `ostp-dns` crate), similar to AdGuard Home: block lists, your own
 rules, local names, safe search. It does not carry OSTP traffic and is not reachable from outside the tunnel.
 
 ```bash
@@ -29,7 +26,7 @@ The panel has a DNS page with statistics, the query log and every setting.
 
 Full reference: [Built-in DNS in docs/en/server.md](https://github.com/ospab/ostp/blob/alpha/docs/en/server.md#built-in-dns-ostp-dns).
 
-**Limits:** it filters by name only, so an app that connects by IP address or brings its own encrypted DNS to a resolver the list does not
+Limits: it filters by name only, so an app that connects by IP address or brings its own encrypted DNS to a resolver the list does not
 know is not filtered. Regex rules and unknown adblock modifiers are skipped (counted in `ostp dns status`).
 
 ---
