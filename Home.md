@@ -23,13 +23,19 @@ and is the source of truth when the two disagree.
 | [Building from Source](Building-from-Source) | Building the binary, the apps, other platforms |
 | [FAQ](FAQ) | Common questions, including honest ones |
 
-## Transports
+## Carriers
 
-| Transport | On the wire | When to use it |
+OSTP is the transport protocol; a carrier is what lies under it. The client's carrier is your choice, and it never switches by itself.
+
+| Carrier | On the wire | When to use it |
 |---|---|---|
 | UDP | Datagrams of random-looking bytes, OSTP's own reliability | Networks that do not touch unknown UDP; fastest |
 | UoT | The same packets in a plain TCP connection, length-prefixed | Networks that block or throttle unknown UDP |
 | TLS | UoT inside real TLS with a real certificate on your domain, port 443 | Networks with heavy filtering; looks like HTTPS to a website |
+
+## Version
+
+This wiki describes 0.5.0 (so far only as alpha and beta builds). 0.5.0 adds protocol v6: the server has a key (`pk` in links) that the client checks, streams are independent, and the datagram size is found automatically. 0.4.x clients and servers keep working: a server with a key accepts v5 clients while `protocol.accept_v5` is on, and a link without `pk` is a v5 profile. See [Share Links](Share-Links#v5-or-v6) and [Protocol Design](Protocol-Design).
 
 ## Status and limitations
 

@@ -20,8 +20,15 @@ ostp dns test ads.example.com            # which rule decides a name
 ostp dns disable [--intercept-only]
 ```
 
-With filtering on, every way a client resolves names goes through it: plain DNS to any address is answered by the server, DNS over TCP is
-redirected, and DoT/DoQ and encrypted DNS to well-known public resolvers are refused (`doh-bypass`), so apps fall back to the filtered DNS.
+By default the filter answers only queries sent to the server's own address, `10.1.0.1`: a client uses it by setting that address as its DNS
+server (the apps offer this on the first connection to a server whose link has `owndns=true`). Every other resolver the client asks is left
+alone. To take over all DNS, the operator turns on `ostp dns takeover on`; links and subscriptions then carry `dnsall=true`, so the apps say so
+before the first connection. Only with takeover on are plain DNS to any address answered by the server, DNS over TCP redirected, and DoT/DoQ and
+encrypted DNS to well-known public resolvers refused (`ostp dns doh-bypass on|off`), so apps fall back to the filtered DNS.
+`ostp dns mode` sets what a blocked name gets (`nxdomain`, `null_ip` or `refused`).
+
+The server also answers empty to AAAA queries when it has no IPv6 route, so apps do not try addresses it cannot reach. With `log.privacy`
+`strict` the DNS query log is not kept (only totals), and in `normal` it keeps a client's network, not its address; see [Configuration](Configuration#log-privacy).
 The panel has a DNS page with statistics, the query log and every setting.
 
 Full reference: [Built-in DNS in docs/en/server.md](https://github.com/ospab/ostp/blob/alpha/docs/en/server.md#built-in-dns-ostp-dns).

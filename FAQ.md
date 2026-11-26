@@ -17,16 +17,19 @@ No. An OSTP server serves OSTP clients only, and OSTP clients connect only to OS
 
 ### Does one server support many users?
 
-Yes. Each access key is a user, with an optional name and traffic cap; the panel and API manage them.
+Yes. Each access key is a user, with an optional name, traffic cap, device limit and expiry date; `ostp manage`, the panel, the API and the apps' server management handle them. A client with an expired key is told so inside the tunnel and does not keep reconnecting.
+
+### How do I take a user's access away, or replace a subscription link that leaked?
+
+Remove the key (it stops working within a few seconds, and a connected client is told the key was removed). To replace only the subscription link, run `ostp manage user-set WHO --new-sub-id` (or "New subscription link" in the panel): the old link stops working at once, while the key and the user's devices stay.
 
 ## Connecting
 
 ### The handshake fails. What should I check?
 
 1. The key: it must be one of the server's `access_keys`.
-2. Versions: client and server must speak the same protocol version, otherwise they derive different keys and the handshake simply
-   fails, with no error message on the wire. Update both.
-3. The transport: if UDP fails and TCP works, the network blocks UDP; use `uot` or TLS.
+2. Versions: a v5 profile (link without `pk`) needs a server that accepts v5, and a v6 profile (link with `pk`) needs a server of 0.5.0 or newer whose key is the one in the link. A v6 profile that gets no answer says so: the server is older than 0.5.0 or its key was replaced, so the link has to be reissued (`ostp links`). Against a different protocol version the handshake simply fails, with no message on the wire. Update both sides.
+3. The carrier: if UDP fails and TCP works, the network blocks UDP; use `uot` or TLS.
 4. The server: `ostp log -f` while the client connects. If the server logs your handshake but the client gets no answer, the answer
    is lost on the way back (or, on servers before 0.4.6-beta.5, `127.0.0.1` was first in `listen`). If the server logs nothing, the
    packets do not reach it.
@@ -69,6 +72,14 @@ about 220 bytes, and the server rounds sizes up to 64-byte steps and adds up to 
 the MTU, so bulk traffic costs little; traffic made of many small packets (chats, games, ACKs) can cost several times its size. UoT adds
 TCP's overhead, TLS adds its records. The padding is the price of hiding message sizes.
 
+### Does the client reconnect or switch carrier by itself?
+
+It reconnects by itself, on the same carrier, when the path is lost (pauses of 1, 2, 5, 10, 20, then 30 seconds). It never switches carrier (UDP, UoT, TLS) or server on its own: that is your choice. A client told that its key was removed, expired or out of traffic stops instead of retrying.
+
+### What does the server log about me?
+
+By default (`log.privacy` `normal`) no destinations (sites, ports, DNS names) and a client's address cut to its /24 network. `strict` also replaces the address with a daily tag and keeps no DNS query log; `debug` writes everything and is only for finding a fault. `ostp log privacy` shows and sets it. Traffic counters per key are kept for limits, and that is not a log of what you did. See [Configuration](Configuration#log-privacy).
+
 ### Do I need `mux`?
 
 Usually not. One session already carries all your connections. `mux` runs several sessions in parallel to spread loss on bad networks; it
@@ -78,7 +89,7 @@ also makes more connections for a filter to look at.
 
 ### What cryptography is used?
 
-Noise `NNpsk0` with X25519, ChaCha20-Poly1305 and BLAKE2s for the handshake, ChaCha20-Poly1305 per packet, HKDF-SHA256 to derive secrets from the
+Noise `NKpsk0` (v6, the client also checks the server's key) or `NNpsk0` (v5) with X25519, ChaCha20-Poly1305 and BLAKE2s for the handshake, ChaCha20-Poly1305 per packet, HKDF-SHA256 to derive secrets from the
 access key, HMAC-SHA256 for header masks. Sessions have forward secrecy.
 
 ### How do I report a vulnerability?

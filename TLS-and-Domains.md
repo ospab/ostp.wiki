@@ -133,7 +133,7 @@ The TLS settings are read at start: restart the service after changing them. `os
 
 ## Clients
 
-Transport options (UoT only):
+Carrier options (UoT only; the `carrier` section of the client config, formerly `transport`, which is still read):
 
 | Field | Meaning |
 |---|---|
@@ -144,11 +144,42 @@ Transport options (UoT only):
 
 The certificate is checked against the bundled Mozilla root store. This works the same on Android, Windows and minimal Linux.
 
-SNI and `Host` always use the configured name, not the resolved address, including on the NAT64 fallback. Before 0.4.6-beta.5 the desktop and CLI clients sent the resolved IP when `tls_sni` was empty, which failed the certificate check or reached the web server's default site; on those versions set `tls_sni` to your domain.
-
-Inside TLS, junk packets and first-packet fragmentation are skipped (encrypted, they hide nothing).
+SNI and `Host` always use the configured name, not the resolved address, including on the NAT64 fallback. Clients before 0.4.6-beta.5 sent the resolved IP when `tls_sni` was empty; on those versions set `tls_sni` to your domain.
 
 Share links carry the same options: `ostp://KEY@vpn.example.com:443?type=uot&tls=1&path=%2FXk3p…`. See [Share Links](Share-Links) for every parameter. The Android app and the desktop GUI have the same switches in the profile editor, with "don't verify certificate" marked as insecure.
+
+## Subscriptions
+
+With a domain and TLS set up, the server can give every user a subscription URL, `https://vpn.example.com/<path>/<token>`. It returns that
+user's current links (TLS first, then UDP; each with the server's `pk`), and the apps re-fetch it, so a new port or path reaches clients without
+new links. It has its own commands and nothing turns it on by itself:
+
+```bash
+ostp sub status                       # on or off, settings, what is missing
+ostp sub enable [--path /p] [--name "My VPN"] [--interval 12] [--include tls,udp]
+ostp sub set --interval 6             # change settings without turning them on or off
+ostp sub disable
+ostp sub urls [number|name|key]       # users' subscription URLs
+```
+
+```jsonc
+"subscription": { "enabled": true, "path": "/k3v9x0q2md", "name": "My VPN", "update_interval_hours": 12, "include": ["tls", "udp"] }
+```
+
+- The path: `ostp sub enable` and `ostp init` pick a random one (`/` and 10 characters) when none is set, so a scanner does not know where to look.
+  A path already in the config, `/sub` included, is kept.
+- The token is the user's `sub_id`, 32 random hex characters unrelated to the access key; a new user gets one. A new link:
+  `ostp manage user-set WHO --new-sub-id`, or "New subscription link" in the panel (`POST /users/{key}/sub-id`); the old link stops working at once,
+  the key and the user's devices stay. Users from before `sub_id` keep a token that is a hash of their key; `ostp manage sub-ids` lists them and
+  `--assign-missing` gives them random ids (their old links then stop working). Nothing does this by itself.
+- Subscriptions are served only inside TLS, or to a local web server that terminated TLS. An unknown token gets the decoy of any other path.
+  Behind nginx, Apache or Caddy, OSTP answers a bare 404 and the web server puts its own error page in its place; `ostp sub enable` prints the block
+  for a site kept by hand, and `ostp sub set --vhost` rewrites a site OSTP created. `ostp sub status` warns when the site is older.
+- Device limit: a user can have `max_devices` (panel, `ostp manage user-limit WHO --devices N`). The app sends a device ID only when its owner turned
+  that on (`send_hwid`, off by default; a per-server hash, never the machine identifier). Over the limit the answer is HTTP 403 `device_limit`; a limited
+  user whose app sends no ID gets 403 `hwid_required`. Records are in `devices.json`; `ostp manage user-devices WHO` prints them.
+
+Details: [tls.md](https://github.com/ospab/ostp/blob/alpha/docs/en/tls.md#subscriptions).
 
 ---
 

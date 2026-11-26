@@ -18,8 +18,10 @@ The script:
 - on an update, keeps the config, fixes the service paths if needed and restarts the service if it was running. It does not change the config:
   run `ostp migrate` yourself if the release notes say so.
 
+A new install creates the server's key for protocol v6, so `ostp links` already prints `pk` links (see [Share Links](Share-Links#v5-or-v6)). `ostp -V` prints the version with its channel (`0.5.0-beta.1`).
+
 Another channel: `bash <(curl -Ls .../install.sh) -b beta` (or `-b alpha`). Later updates: `ostp update`, `ostp update -b beta`,
-`ostp update -v 0.4.6-beta.5`.
+`ostp update -v 0.5.0-beta.1`.
 
 The config directory `/etc/ostp` is mode 700 and `config.json` mode 600, because the file holds every access key and the panel sign-in.
 `-y` (with `--port N`, `--host H`, `--user NAME`) installs without questions; the desktop app uses it over SSH.
@@ -77,7 +79,7 @@ Pass `--config path/to/config.json` when the config is not in the default place 
 
 ## Removing
 
-`ostp uninstall` stops the service and removes the binary and the config.
+`ostp uninstall` stops the service, removes the binary and takes back the site it added to nginx, Apache or Caddy. It asks for confirmation (`--yes` skips the question and is required without a terminal). The configuration, certificates and user keys stay unless you add `--purge`. `--config` picks another config.
 
 ---
 

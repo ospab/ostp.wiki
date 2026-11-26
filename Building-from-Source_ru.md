@@ -2,6 +2,12 @@
 
 [English version](Building-from-Source)
 
+## Сборка и тесты идут на GitHub Actions
+
+Проект не собирает и не тестирует большие части локально: это делает `.github/workflows/ci.yml` на машинах GitHub. Он запускается при пушах в `beta` и `master`, меняющих код (изменения только в `docs/`, файлах Markdown и лицензиях ничего не запускают), и вручную для `alpha` или любой другой ветки: вкладка Actions или `gh workflow run ci.yml --ref alpha`. Он гоняет тесты крейтов core, client, server, CLI, SSH и JNI на Linux и Windows (включая сквозные тесты v6 и роуминга), компилирует бэкенд десктопного приложения и его помощник `ostpd`, собирает бинарники Linux x86_64 (musl) и Windows x64 (хранятся как артефакты запуска 14 дней: `gh run download <id> --name ostp-linux-amd64`) и проверяет приложения (синтаксис и тесты JavaScript десктопа, `flutter analyze`, `flutter test`). Выпуски собирает `.github/workflows/release.yml` по тегам, запускаются они только через `scripts/gha.ps1`. Ветки идут `alpha`, `beta`, `master`, только fast-forward.
+
+Команды ниже — для тех, кто всё же хочет собрать локально.
+
 Нужны [Rust](https://rustup.rs/) (актуальный стабильный) и Git. Готовые бинарники для всех платформ ниже есть на странице
 [Releases](https://github.com/ospab/ostp/releases), так что собирать самому нужно только чтобы менять код или для необычной платформы.
 
@@ -10,8 +16,8 @@
 ```bash
 git clone https://github.com/ospab/ostp.git
 cd ostp
-cargo build --release          # target/release/ostp (ostp.exe на Windows)
-cargo test --workspace
+cargo build --release -p ostp  # target/release/ostp (ostp.exe на Windows)
+cargo test -p ostp-core -p ostp-client -p ostp-server -p ostp -p ostp-ssh -p ostp-jni   # то, что гоняет CI
 ```
 
 В ветке `alpha` — самый новый код, в `master` — последний стабильный выпуск.
@@ -43,7 +49,7 @@ npm run build             # релизные бинарники
 npm run build:installer   # установщик для Windows
 ```
 
-`ostp-gui/src-tauri` — отдельный Cargo-проект со своим `Cargo.lock`. См. [ostp-gui/README.md](https://github.com/ospab/ostp/blob/alpha/ostp-gui/README.md).
+`npm run dev` и `npm run build` сначала собирают из основного workspace привилегированный помощник `ostpd`. `ostp-gui/src-tauri` — отдельный Cargo-проект со своим `Cargo.lock`. См. [ostp-gui/README.md](https://github.com/ospab/ostp/blob/alpha/ostp-gui/README.md).
 
 ## Android-приложение
 

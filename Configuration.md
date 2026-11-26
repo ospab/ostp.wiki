@@ -14,7 +14,7 @@ ostp migrate --dry-run # show how an older file would be upgraded
 You rarely need to edit the file by hand. `ostp setup`, `ostp cert`, `ostp sub`, `ostp panel` and `ostp dns` write their sections for you,
 validate them, keep `config.json.bak` and restart the service. Absent sections and fields mean "default".
 
-Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+), `log_level` (`error`, `warn`, `info`, `debug`, `trace`).
+Common top-level fields: `mode`, `config_version` (6 in files written by 0.5.0; older files still run, see the end of this page), `log_level` (`error`, `warn`, `info`, `debug`, `trace`).
 
 ---
 
@@ -23,11 +23,12 @@ Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+
 ```jsonc
 {
   "mode": "server",
-  "config_version": 2,
+  "config_version": 6,
   "listen": ["0.0.0.0:50000", "[::]:50000"],   // one address or a list; UDP and TCP on each
   "access_keys": [
     "0123456789abcdef0123456789abcdef",          // a bare key
-    { "access_key": "fedcba...", "name": "alice", "limit_bytes": 10737418240 }
+    { "access_key": "fedcba...", "name": "alice", "limit_bytes": 10737418240,
+      "max_devices": 3, "expires_at": 1798761599, "sub_id": "…" }
   ],
   "bind_ip": "203.0.113.10",                     // optional: source address for outgoing connections
   "debug": false,
@@ -38,20 +39,31 @@ Common top-level fields: `mode`, `config_version` (2 for files written by 0.4.6+
   "domain": "vpn.example.com",
   "tls": { ... },            // TLS on 443 and certificates: use `ostp cert`
   "subscription": { ... },   // subscription links: use `ostp sub`
-  "dns": { ... }             // filtering DNS for clients: use `ostp dns`
+  "dns": { ... },            // filtering DNS for clients: use `ostp dns`
+  "protocol": { ... },       // server key for protocol v6 and legacy clients: use `ostp key`
+  "server_info": { ... },    // what clients are told about the server: use `ostp manage server-info`
+  "log": { "privacy": "normal" },  // see Log privacy below
+  "warp": { ... },           // Cloudflare WARP as the exit: use `ostp warp`
+  "overnet": { ... },        // the .ov zone through the server: use `ostp overnet`
+  "local_access": false      // clients may reach the server's own services and private networks
 }
 ```
 
 | Field | Meaning |
 |---|---|
 | `listen` | Where OSTP listens. Every address takes both UDP and TCP (UoT, and TLS/HTTP upgrade when set up). With a web server in front, add `127.0.0.1:50000` for it; the order does not matter since 0.4.6-beta.5. |
-| `access_keys` | Users. A bare string, or an object with a `name` and an optional `limit_bytes` traffic cap. `ostp gk` generates keys. |
+| `access_keys` | Users. A bare string, or an object with `name` and optional `limit_bytes` (traffic cap), `max_devices` (device limit for the subscription), `expires_at` (Unix seconds, UTC; after it the key stops working and the client is told so inside the tunnel) and `sub_id` (random id of the subscription link). `ostp key gen` prints new keys (`--add` also writes them in); `ostp manage` adds and changes users (`--expires YYYY-MM-DD\|<N>d\|never`). |
 | `bind_ip` | The source address the server uses for traffic it sends to the internet (multi-address servers). |
 | `outbound` | See below. |
 | `api` | `enabled`, `bind` (e.g. `127.0.0.1:9090`), `webpath`, `username`, `password_hash`, `token`. See [Management API](Management-API) and `ostp panel`. |
 | `fallback` | `enabled`, `listen`, `target`: an extra TCP listener that hands anything that is not OSTP to `target` (a real website). |
 | `domain`, `tls` | The server's domain for links, and TLS on 443. See [Domains & TLS](TLS-and-Domains). |
 | `subscription` | `enabled`, `path`, `name`, `update_interval_hours`, `include`. Needs a domain with TLS. Managed with `ostp sub`. |
+| `protocol` | `server_key` (the server's private X25519 key, never printed) and `accept_v5` (default `true`: a server with a key also accepts clients before 0.5.0; the transitional mode ends in 0.6). No key means v5 only. Managed with `ostp key`; see [Share Links](Share-Links#v5-or-v6). |
+| `server_info` | `name`, `location`, `contact`, `about` (Markdown, up to 8 KiB). Sent to clients only inside the tunnel, on request; the apps show it in the "i" window. `ostp manage server-info`, the panel. |
+| `log` | `privacy`, see below. |
+| `warp`, `overnet` | Optional exits and zones, off by default: `ostp warp`, `ostp overnet`. |
+| `local_access` | Off by default: clients reach only the internet, not the server's own services and private networks. Cloud metadata stays closed either way. |
 | `dns` | The filtering resolver. Managed with `ostp dns`; see [Filtering DNS](Filtering-DNS). |
 
 ### Outbound: upstream proxy and rules
@@ -82,14 +94,17 @@ and replaced through the API (`/router/rules`).
 ```jsonc
 {
   "mode": "client",
-  "config_version": 2,
+  "config_version": 6,
   "server": "vpn.example.com:443",
   "access_key": "0123456789abcdef0123456789abcdef",
   "socks5_bind": "127.0.0.1:1088",   // SOCKS5 and HTTP proxy on one port
-  "mtu": 1140,
+  "server_pk": "<43 characters>",    // the server's public key (the link's pk): v6; without it v5
+  "mtu": "auto",                     // or a number of bytes
   "debug": false,
+  "log": { "privacy": "normal" },
+  "send_hwid": false,                // send a device ID when fetching a subscription
 
-  "transport": {
+  "carrier": {
     "mode": "uot",                   // "udp" (default) or "uot"
     "tls": true,                     // UoT inside TLS; needs a domain on the server
     "tls_sni": "",                   // empty: the host from "server"
@@ -108,16 +123,19 @@ and replaced through the API (`/router/rules`).
 | `server` | `host:port`. With TLS, the host should be the domain: it is used for SNI and the `Host` header. |
 | `access_key` | One of the server's keys. |
 | `socks5_bind` | Local proxy address; SOCKS5 and HTTP CONNECT are told apart by the first byte. On Windows the system proxy points here in proxy mode. |
-| `mtu` | Upper bound for an OSTP packet including padding, default 1140. Lower it if large packets get lost on your network. |
-| `transport.mode` | `udp` or `uot`. Use `uot` where unknown UDP is blocked or throttled. |
-| `transport.tls`, `tls_sni`, `tls_insecure`, `ws_path` | The TLS transport, see [Domains & TLS](TLS-and-Domains). |
-| `transport.tcp_fragmentation`, `frag_chunk`, `frag_sleep` | UoT without TLS: split the head of the first frame into `frag_chunk`-byte writes `frag_sleep` ms apart (defaults 2 and 2). |
-| `transport.junk_pc`, `junk_ps` | UoT without TLS: number and size ranges of junk frames sent before the handshake (defaults `[2, 5]` and `[100, 1000]`). |
-| `transport.ttl_desync`, `ttl_desync_ttl`, `ttl_desync_count`, `ttl_desync_auto` | UDP: decoy packets with a low TTL before the handshake, which die before the server but can confuse filtering on the way. Off by default. |
+| `server_pk` | The server's public key. With it the profile speaks protocol v6 and checks the server; without it, v5. The client never switches between them. |
+| `mtu` | `"auto"` (the default, also when absent) or a number of bytes. With `auto`, a v6 session over UDP finds the datagram size itself (1200 to 1452, RFC 8899 style probing); on UoT and TLS it uses a fixed size. A number is a fixed size, as before. |
+| `log.privacy` | `strict`, `normal` or `debug`; see Log privacy below. |
+| `send_hwid` | Off by default. When on, fetching a subscription sends a per-server hash of the device identifier, which a server needs to enforce `max_devices`. |
+| `carrier.mode` | `udp` or `uot`. Use `uot` where unknown UDP is blocked or throttled. |
+| `carrier.tls`, `tls_sni`, `tls_insecure`, `ws_path` | The TLS transport, see [Domains & TLS](TLS-and-Domains). |
+| `carrier.ttl_desync`, `ttl_desync_ttl`, `ttl_desync_count`, `ttl_desync_auto` | UDP: decoy packets with a low TTL before the handshake, which die before the server but can confuse filtering on the way. Off by default. |
 | `tun.enable` | Full-system VPN through a TUN adapter instead of the proxy. Needs administrator/root rights (the desktop apps use a helper). |
 | `tun.dns`, `tun.kill_switch` | DNS for the TUN adapter; kill switch blocks traffic outside the tunnel while it is down. |
 | `exclude` | Traffic that skips the tunnel: domain suffixes, IP ranges, and, on Windows and Linux, process names. Changes apply without reconnecting. |
 | `mux` | Run several OSTP sessions in parallel. Not needed for many connections (one session already carries all of them); it only spreads load and loss. |
+
+`carrier` is what new configs write; the old name `transport` is still read (if both exist, `carrier` wins field by field), but a client before 0.5.0 ignores `carrier` and falls back to UDP. Junk packets and TCP fragmentation of the handshake were removed in 0.4.7; `ostp migrate` drops their settings. `tun.stack` picks the TUN packet stack (`system` by default). On Windows `tun.kill_switch` has no effect; Linux and macOS have it.
 
 Templates from `ostp init client` still contain `tun.wintun_path` and `tun.ipv4_address`; both are ignored, and `ostp migrate` removes them.
 
@@ -131,7 +149,7 @@ the sessions. Useful when the target is not reachable directly.
 ```jsonc
 {
   "mode": "relay",
-  "config_version": 2,
+  "config_version": 6,
   "listen": "0.0.0.0:50000",
   "upstream_tcp": "TARGET_SERVER:50000",
   "upstream_udp": "TARGET_SERVER:50000"
@@ -143,11 +161,19 @@ configs are ignored; `ostp migrate` removes them.
 
 ---
 
+## Log privacy
+
+`log.privacy` (server, client and relay) decides what the log may say. `normal` (the default): no destinations (hosts, ports, SNI, DNS names, relay
+targets) in any log, and on the server a client's address is cut to its /24 network (IPv6: /48). `strict`: the same, and a client's address becomes
+a tag that changes every day and lives in memory only; the DNS query log is not kept. `debug`: everything, only on request; it never turns itself off.
+`ostp log privacy [strict|normal|debug]` shows or sets it on the server. Without `log.privacy`, the old `"debug": true` still means `debug`.
+
 ## Config versions and `ostp migrate`
 
-Files written by 0.4.6+ carry `"config_version": 2`. Older ones (flat configs up to 0.4.5, and the 0.3.x modular client format with
+Files written by 0.5.0 carry `"config_version": 6` (0.4.6 wrote 2). Older ones (flat configs up to 0.4.5, and the 0.3.x modular client format with
 `inbounds`/`outbounds`/`routing`) still run and print a note at start. `ostp migrate` upgrades them: it lists every added, removed and changed
-setting, warns about unknown keys (typos, with a suggestion) without deleting them, and refuses files from a newer ostp. Migration never
+setting, warns about unknown keys (typos, with a suggestion) without deleting them, and refuses files from a newer ostp. Steps since 0.4.6 add the `overnet` and `warp` sections (off), remove the junk and fragmentation settings, and keep the DNS takeover on servers whose
+filter was on. Migration never
 happens on its own. The rewritten file loses comments; the backup keeps them.
 
 ---
